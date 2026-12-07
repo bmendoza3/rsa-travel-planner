@@ -1,10 +1,23 @@
 # US-XX — <title>
 
 Status: draft | approved | implemented
+Cafés (complexity): ☕☕☕ planned → ☕☕ actual (re-score after implementing)
+Parent / slice: none | slice of US-xx
 PRD source: docs/assignment/prd.md#us-xx
 
 ## Intent
 One paragraph: who needs what and why.
+
+## Complexity score (see docs/sdd/cafes.md)
+| Factor | 0-2 | Why |
+|--------|-----|-----|
+| Behaviors | | |
+| Channels | | |
+| State & concurrency | | |
+| External integration & failures | | |
+| Data migration (0/1) | | |
+| Security surface | | |
+| **Total → cafés** | | >3 ☕ ⇒ split into slices before approval |
 
 ## Behaviors
 Each is testable and atomic. Given/When/Then.

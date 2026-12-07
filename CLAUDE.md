@@ -7,6 +7,7 @@ Take-home for RSA (AI manager role). Source of truth for requirements:
 
 Work is done **one user story (or slice of one) at a time**, in this order. Do not skip steps.
 
+0. **Score** — rate the spec in cafés (☕, `docs/sdd/cafes.md`). **>3 ☕ ⇒ split into atomic slices (own spec each) before any test or code.**
 1. **Spec** — write/update `docs/sdd/specs/<US-xx>-<slug>.md` from `docs/sdd/TEMPLATE.md` *before* any code. It maps each PRD acceptance criterion to a testable behavior, lists failure modes, guarantees, and accepted limits. Get user approval on non-obvious decisions.
 2. **Red** — write failing tests derived from the spec's behaviors. Run them and **show they fail for the right reason**.
 3. **Green** — write the minimum code to pass. No behavior without a test.
@@ -43,4 +44,4 @@ Application code directories (backend, mock, frontend, mcp, evals) are created w
 
 ## Commands (slash)
 
-`/spec <US-xx>` start a spec · `/tdd <spec>` red→green→refactor for a spec · `/verify` run the gate and report honestly · `/security <spec>` OWASP review of a spec/diff · `/adr <title>` record a decision.
+`/spec <US-xx>` start a spec (scores cafés, proposes slices) · `/tdd <spec>` red→green→refactor for a spec · `/verify` run the gate and report honestly · `/security <spec>` OWASP review of a spec/diff · `/adr <title>` record a decision.
