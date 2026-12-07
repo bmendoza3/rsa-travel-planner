@@ -26,6 +26,7 @@ If a requirement is ambiguous, record it in the spec under **Assumptions / Ambig
 - **Money:** `Decimal`/minor units only, USD only, documented rounding. Never floats.
 - **Config** via environment (`.env.example` committed, `.env` never). No secrets in the repo.
 - **Honest status.** Unfinished or simplified behavior is documented as such, with impact. Don't present estimates/unknown outcomes as confirmed.
+- **Security is part of every spec** (OWASP API Top 10, LLM Top 10, ASVS): fill the spec's Security section from `docs/sdd/security.md`, and write abuse-case tests (authz matrix across REST/SSE/MCP, forged tokens, injection, oversized input) in the *red* step, not afterward. Never log secrets/tokens/PII.
 - Don't add layers, services, or abstractions without a spec-level reason (guide: more structure earns nothing).
 
 ## Layout
@@ -42,4 +43,4 @@ Application code directories (backend, mock, frontend, mcp, evals) are created w
 
 ## Commands (slash)
 
-`/spec <US-xx>` start a spec · `/tdd <spec>` red→green→refactor for a spec · `/verify` run the gate and report honestly · `/adr <title>` record a decision.
+`/spec <US-xx>` start a spec · `/tdd <spec>` red→green→refactor for a spec · `/verify` run the gate and report honestly · `/security <spec>` OWASP review of a spec/diff · `/adr <title>` record a decision.

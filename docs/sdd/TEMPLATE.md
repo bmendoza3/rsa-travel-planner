@@ -22,6 +22,12 @@ HTTP endpoints / events / DB tables / MCP tools (with permission rules per role)
 ## Data & migrations
 Tables, constraints, invariants enforced by the DB (not only app code).
 
+## Security (from docs/sdd/security.md)
+Threats relevant to this story (abuse cases, not only happy paths): who must NOT be able to do what, on every channel (REST, SSE, MCP, files). For each: the control and the test that proves it, or `ACCEPTED RISK` + reason.
+
+| Threat (OWASP ref) | Control | Test |
+|--------------------|---------|------|
+
 ## Assumptions / Ambiguities
 Anything the PRD or OpenAPI leaves open, and what we chose.
 

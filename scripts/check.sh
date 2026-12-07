@@ -15,6 +15,8 @@ step "Provider contract unchanged"
 if [ -f backend/pyproject.toml ]; then
   step "Backend: lint"; ( cd backend && run uv run ruff check . )
   step "Backend: types"; ( cd backend && run uv run mypy . )
+  step "Backend: security (bandit)"; ( cd backend && run uv run bandit -q -r src )
+  step "Backend: dependency audit"; ( cd backend && run uv run pip-audit )
   step "Backend: tests (deterministic)"; ( cd backend && run uv run pytest -m "not llm" )
 else
   echo "(backend not present yet — skipped)"
@@ -29,6 +31,9 @@ fi
 if [ -f frontend/package.json ]; then
   step "Frontend: typecheck+test"; ( cd frontend && run npm run --silent typecheck && run npm test --silent )
 fi
+
+step "Secrets scan"
+if command -v gitleaks >/dev/null; then run gitleaks detect --no-banner --redact; else echo "(gitleaks not installed — skipped; install for full gate)"; fi
 
 echo
 if [ "$fail" -ne 0 ]; then echo "CHECK FAILED"; exit 1; fi
