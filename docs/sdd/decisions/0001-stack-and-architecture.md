@@ -16,6 +16,13 @@ Travel planning platform with provider integration, async documents, concurrent 
 | 5 | **SSE + snapshot GET** for status | WebSocket, polling | One-way status fits the need; `Last-Event-ID` resume; clients can always re-read state, so no correctness depends on every event arriving. |
 | 6 | **Optimistic concurrency per trip** (`version`, `ETag`/`If-Match`, 409 with current state and diff) | Per-item merge, pessimistic locks, CRDT/OT | Minimal mechanism satisfying US-06; no orphan locks. Limit: non-overlapping edits by different users still conflict; per-item versions are the documented evolution. |
 | 7 | **LLM-agnostic**: own `LLMClient` interface + own agent loop; `FakeLLM` for deterministic tests; real adapter chosen later | Provider agent SDK | Control over per-user authorization, limits, logging; no lock-in. |
+| 9 | **SQLAlchemy 2 + Alembic** | Raw SQL, SQLModel/Tortoise | Fine control of transactions/locks/constraints; versioned migrations. Parameterized queries only. |
+| 10 | **Trip document = PDF** generated from a versioned snapshot | HTML, Markdown | Expected deliverable; immutable, hashable. |
+| 11 | **Files on a local volume** (temp write + atomic rename; SHA-256, size, path in DB; download only via authorized endpoint; server-generated filenames) behind a storage interface | MinIO/S3, bytea in Postgres | Detects file/reference mismatches; single-node limit accepted, S3 is a drop-in. |
+| 12 | **Test identities: seeded users + signed JWT**, same token across REST, SSE and MCP | `X-User` header, OIDC/Keycloak | Server-side validation; enables forged/expired token tests. Not a real IdP (allowed by PRD). |
+| 13 | **Frontend: React + Vite + TypeScript** | HTMX, Streamlit | Standard; native `EventSource`; functional UI only. |
+| 14 | **Provider mock: hand-written FastAPI + schemathesis conformance tests** | Prism/codegen | Needs idempotency, persistence, state transitions, controllable clock and per-supplier fault injection; schemathesis proves schema conformance, own tests prove business rules. |
+| 15 | **Layout: `backend/`, `mock/`, `frontend/` at repo root** | apps/packages workspace | Simplest structure that is easy to explain. |
 | 8 | **Provider contract frozen** (SHA-256 checked in the gate) | — | The app only talks to the provider over HTTP via the contract. |
 
 ## Consequences
@@ -23,4 +30,4 @@ Travel planning platform with provider integration, async documents, concurrent 
 - Queue, LLM and provider access sit behind interfaces to keep evolution paths open.
 
 ## Open items (to be decided and appended here)
-ORM/migrations · document format · file storage · test-identity auth · frontend stack · mock implementation approach · repo layout.
+None for the baseline stack. Slice-level decisions (booking state machine, document job flow, MCP transport) are decided in their specs.
