@@ -28,6 +28,7 @@ If a requirement is ambiguous, record it in the spec under **Assumptions / Ambig
 - **Config** via environment (`.env.example` committed, `.env` never). No secrets in the repo.
 - **Honest status.** Unfinished or simplified behavior is documented as such, with impact. Don't present estimates/unknown outcomes as confirmed.
 - **Security is part of every spec** (OWASP API Top 10, LLM Top 10, ASVS): fill the spec's Security section from `docs/sdd/security.md`, and write abuse-case tests (authz matrix across REST/SSE/MCP, forged tokens, injection, oversized input) in the *red* step, not afterward. Never log secrets/tokens/PII.
+- **Ask before deciding.** For every relevant implementation decision (data store, queue, protocol, library, format, trade-offs with real alternatives) ask the user via AskUserQuestion with options, pros/cons and a recommendation. Never assume pending decisions. Record the outcome in an ADR (`docs/sdd/decisions/`). Personal study notes may be kept outside the repo; see optional, gitignored `CLAUDE.local.md`.
 - Don't add layers, services, or abstractions without a spec-level reason (guide: more structure earns nothing).
 
 ## Layout

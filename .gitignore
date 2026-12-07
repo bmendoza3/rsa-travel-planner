@@ -16,3 +16,4 @@ htmlcov/
 data/
 storage/
 *.log
+CLAUDE.local.md
