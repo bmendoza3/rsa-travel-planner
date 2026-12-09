@@ -16,6 +16,7 @@ dependencies = [
   "httpx>=0.27",
   "uuid-utils>=0.9",
   "reportlab>=5.1.3",
+  "mcp>=1.9,<2",
 ]
 
 [dependency-groups]

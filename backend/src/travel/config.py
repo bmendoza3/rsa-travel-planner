@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     sse_max_seconds: float = 300.0
     sse_poll_seconds: float = 0.5
     sse_heartbeat_seconds: float = 15.0
+    llm_provider: str = "fake"
+    llm_base_url: str = ""
+    llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout_seconds: float = 30.0
+    mcp_url: str = "http://localhost:4020/mcp"
+    assistant_max_steps: int = 6
+    assistant_rate_per_minute: int = 20
     storage_dir: str = "./storage"
 
 
