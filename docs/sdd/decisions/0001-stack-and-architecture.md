@@ -34,6 +34,10 @@ Travel planning platform with provider integration, async documents, concurrent 
 | 24 | **Documents: frozen snapshot at request time** (itinerary, costs, booking states, trip version) rendered to PDF by the worker; **one active job per (trip, snapshot version)**, repeated requests return the same job/file | Render from live data; a new job per request | Document is attributable to a moment, retries are reproducible, no duplicate files. |
 | 25 | **PDF renderer: ReportLab behind a `DocumentRenderer` interface** | WeasyPrint, headless Chromium | Pure Python, fast, low memory, no native deps, near-deterministic output; WeasyPrint is a local swap if richer styling is needed. |
 | 26 | **MCP: separate process (Streamable HTTP); each tool performs read-only `GET`s on the backend REST API with the acting user's token** | MCP inside the backend reading the DB | Single place for authorization; read-only by construction (only GET); one extra hop accepted. |
+| 27 | **SSE auth: fetch-based SSE client sending `Authorization`** (no tokens in URLs) | One-time ticket in query, JWT in query | Same JWT as REST/MCP; nothing sensitive in logs or history. |
+| 28 | **SSE events are invalidations with ids** (`resource`, `id`, `version`); clients re-read the snapshot via REST, where authorization applies | Full-payload events | Small events, no data leak through the stream, a lost event is harmless (recover by snapshot). |
+| 29 | **Assistant tools (read-only, via MCP):** `get_trip`, `list_itinerary`, `get_budget`, `list_bookings`, `get_document_status`, `search_options` (provider search holds no inventory; rate-limited, capped) | Trip data only | Recommendations grounded in fresh offers. |
+| 30 | **Build order:** backend → MCP/assistant → UI → evals → docs | Interleaved UI | Highest-weight guarantees verified first; UI sits on a stable API. |
 | 8 | **Provider contract frozen** (SHA-256 checked in the gate) | — | The app only talks to the provider over HTTP via the contract. |
 
 ## Consequences
