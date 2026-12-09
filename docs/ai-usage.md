@@ -53,6 +53,8 @@ Requirements: Claude Code, `uv` (Python 3.12), Node 22, Docker with compose, `gi
 **Real model through the UI (final check)**
 - Asked "what is missing, and is there a transport option that fits my budget?": the model searched transport without the required `origin`, the tool answered only "The request was not valid" (twice), and it ran out of steps. The UI degraded honestly (listed failed tools and limits), but the error was too opaque to self-correct. Fixed: field-level validation messages are passed through the MCP layer, the tool documents `origin`, the prompt tells the model to ask the user (US-11 B16). Deterministic evals could not show this because `FakeLLM` never builds that request.
 
+- Assistant answers showed raw Markdown (`**bold**`, `###`) in the UI; rendered now with react-markdown, with raw HTML, links and images disabled because model output is untrusted (ADR 0003 #37). A first re-check still showed raw text because the browser had cached the old bundle; a hard reload showed the fix, so the container was verified separately (served bundle contains the new code).
+
 **Model-backed evals**
 - The first model id the agent suggested (from memory) was retired (HTTP 404); then the free-tier limit returned 429. Added a bounded 429 retry honoring `Retry-After`, logging of the provider error code, and an eval pause option.
 - A pytest traceback printed the API key into the working session. The key was rotated; runs now use `--tb=line`. The key never entered the repository (gitleaks over history is clean).
