@@ -1,33 +1,59 @@
 # AI usage note
 
-_Deliverable required by the candidate guide. Keep updated as work proceeds._
+Deliverable required by the candidate guide. Kept up to date as work proceeds.
 
-## Tools / models
-- Claude Code (CLI) for development; model: see commit trailers.
-- Assistant at runtime is LLM-agnostic (configured via env); evals record the model used.
+## Tools and models
+- **Development:** Claude Code (CLI). Model per commit trailer: Claude Sonnet 5.5.
+- **Runtime assistant:** LLM-agnostic (own `LLMClient`, configured by env). Deterministic tests use an offline `FakeLLM`. One model-backed run used Groq with `openai/gpt-oss-120b` (`evals/reports/`).
 
-## Development harness (committed)
-- `CLAUDE.md` — standing instructions (SDD → TDD, frozen contract, read-only assistant, honest status).
-- `.claude/commands/` — `/spec`, `/tdd`, `/verify`, `/adr`.
-- `docs/sdd/` — process, spec template, specs, ADRs.
-- `scripts/check.sh` — quality gate (incl. contract SHA-256 check).
+## Development harness (committed) and how to use it
+| Piece | What it is |
+|-------|-----------|
+| `CLAUDE.md` | Standing instructions: SDD → TDD order, frozen contract, read-only assistant, honest status, "ask before deciding". |
+| `.claude/commands/` | `/spec <US>` score in cafés and write the spec · `/tdd <spec>` red → green → refactor · `/verify` run the gate and report honestly · `/security <spec>` OWASP review · `/adr <title>` record a decision. |
+| `docs/sdd/` | Process, cafés scoring, spec template, security checklist, one spec per slice (with a traceability table to tests), ADRs 0001-0003. |
+| `scripts/check.sh` | The only definition of "green": contract SHA-256, ruff, mypy strict, bandit, pip-audit, all test suites, gitleaks over the whole history. |
+
+Requirements: Claude Code, `uv` (Python 3.12), Node 22, Docker with compose, `gitleaks`. To repeat the workflow: `/spec US-xx` → approve → `/tdd docs/sdd/specs/US-xx-*.md` → `scripts/check.sh` → commit.
+
+## Who did what
+- **Agent (Claude Code):** wrote most of the code, tests, specs and docs, working one slice at a time in the order above.
+- **Project owner:** set scope and priorities, answered each design trade-off (the agent presented options with pros and cons and a recommendation before implementing; outcomes are in ADRs/specs), generated and rotated the LLM API key, ran the model-backed evals with their own key, and decided everything that leaves the machine (git identity, force-push, repository visibility).
+- **Consequence:** correctness rests on the automated gate, fault injection and the sabotage checks below, **not** on line-by-line human authorship. The owner should be asked to explain and modify any part during review.
 
 ## How output was verified
-- Specs written before tests; tests shown failing before implementation.
-- Gate run before every commit; failure scenarios reproduced with fault injection, not only happy-path mocks.
-- **What AI got wrong, and how it was caught** (keep appending):
-  - Mock search (US-03a): the first AI-written implementation accepted `null` for optional fields, accepted any non-empty bearer token, and returned 405 without `Allow`. Behavior tests I (the AI) wrote did not catch these; schemathesis run against the unchanged contract did. Fixed test-first.
-  - A refactor introduced a regression (pydantic strict mode rejecting ISO date strings after a `before` validator); the existing tests caught it immediately.
-  - A first "red" run was invalid (errors from a wrong stub signature, not from missing behavior); redone until failures were behavioral.
-  - The quality gate itself was broken: `scripts/check.sh` recorded failures inside a subshell, so it printed `FAILED: ... mypy` yet ended with `CHECK OK`. Noticed while reading the output of the first backend run (not by a test). Fixed by propagating failures to the parent shell, and verified by injecting a deliberate type error and observing exit code 1. Lesson: a check that cannot fail is not evidence; prove the gate can fail.
-  - US-03b: a scripted edit of `conftest.py` silently did not apply (the formatter had rewritten the target text), so the first "red" run failed on missing fixtures instead of missing behavior. Caught by reading the error reasons rather than the failure count; redone until failures were 404s from the missing route.
-  - Concurrency evidence: instead of trusting passing tests, the version guard was deliberately weakened (sabotage/mutation check) to confirm the tests fail; 9 failed, restored → all pass. Repeated 8× to rule out flakiness.
+- Spec before tests; tests shown failing (for the right reason) before implementation. That red evidence lived in the working session; it is not committed.
+- `scripts/check.sh` before every commit that changes code or tests. Docs-only commits were not run through it.
+- Real behavior over mocks: real PostgreSQL + Alembic, real HTTP to the provider mock, real MCP process; fault injection for provider failures.
+- **Sabotage checks** (remove a guard, confirm tests fail, restore): version guard (9 tests fail), unknown→failed mapping, lease recovery, checksum verification, frontend conflict guard, date verification (4 fail).
+- schemathesis against the unchanged contract for the mock.
+- Deterministic evals (no model) separated from the model-backed suite (opt-in, `evals/README.md`).
 
-## Later slices (bookings → packaging): what went wrong and how it was caught
-- Retry logic (US-08a) changed the number of provider calls, which silently broke earlier booking tests; caught by the suite, fixed by making attempts/backoff explicit test settings rather than weakening assertions.
-- `mcp` v2 dropped `FastMCP`; the first install failed at import. Pinned `mcp>=1.9,<2` after reading the error.
-- An `ExceptionGroup` from the MCP task group hid an `LLMError`, so a test saw a 500 instead of the mapped 502; fixed with an explicit unwrap and a test.
-- A commit was made once while the gate was red (`5ff4f70`); fixed in the next commit and the rule "commit only after CHECK OK" was applied from then on.
-- Sabotage checks (remove the guard, confirm the tests fail) were used for: version guard, unknown→failed mapping, lease recovery, checksum verification, frontend conflict guard.
-- The deterministic assistant eval uses `FakeLLM`; it proves wiring/guarantees, not model quality. The model-backed suite exists but is only meaningful with a real key and is reported as not yet run.
-- Packaging was verified by actually building the images and logging in through the nginx proxy, not by reading the Dockerfiles.
+## What the AI got wrong, and how it was caught
+**Mock and gate (early)**
+- Mock search accepted `null` optionals, any non-empty token, and returned 405 without `Allow`. The agent's own behavior tests missed it; schemathesis caught it.
+- A refactor broke ISO date parsing under pydantic strict mode; existing tests caught it.
+- A first "red" run was invalid (wrong stub signature, not missing behavior); redone until failures were behavioral. Another time a scripted edit silently did not apply; caught by reading the failure reasons, not the count.
+- **The gate itself was broken:** `scripts/check.sh` recorded failures in a subshell and still ended in `CHECK OK`. Found by reading the output, fixed, and proven by injecting a type error (exit code 1). Lesson: a check that cannot fail is not evidence.
+
+**Bookings to packaging**
+- Retry logic changed the number of provider calls and broke earlier tests; fixed by making attempts/backoff explicit test settings, not by weakening assertions.
+- `mcp` v2 dropped `FastMCP` (import failed); pinned `mcp<2`. An `ExceptionGroup` hid an `LLMError` behind a 500; fixed with an unwrap and a test.
+- One commit was made while the gate was red; fixed in the next commit, and "commit only after `CHECK OK`" applied from then on.
+
+**Self-audit before delivery (found by comparing the repo with the guide, not by tests)**
+- Docs claimed the queue and file storage were "behind an interface"; the code has no such interfaces (only `LLMClient` and `DocumentRenderer`). Docs and ADR corrected.
+- `DEMO.md` used the category `lodging` (the contract says `accommodation`) and cited test files that do not exist under that name. Found by running the stack and listing the test files.
+- The guide evaluates readiness and shutdown behavior and there was none; added `/healthz`, `/readyz`, orderly worker shutdown and compose healthchecks (OPS-01).
+- CLAUDE.md required an ADR for every relevant decision but only two ADRs existed; ADR 0003 now records the later decisions (written after the fact: a process deviation). ADR 0002 described a `jobs/` package that does not exist; corrected.
+
+**Model-backed evals**
+- The first model id the agent suggested (from memory) was retired (HTTP 404); then the free-tier limit returned 429. Added a bounded 429 retry honoring `Retry-After`, logging of the provider error code, and an eval pause option.
+- A pytest traceback printed the API key into the working session. The key was rotated; runs now use `--tb=line`. The key never entered the repository (gitleaks over history is clean).
+- With a real model, 6/6 cases passed the asserted checks (grounding, read-only), but reading the answers showed garbled dates (`20231`) and invented UI guidance that the automated checks did not catch. Dates are now verified (US-11 B14); invented UI wording is only discouraged by the prompt (B15). **This fix has not been re-run against a real model.** The `mentions` metric turned out to be brittle (literal phrases written for `FakeLLM`).
+
+## Known limits of this process
+- One model-backed run, one model: evidence that guarantees hold, not a quality benchmark.
+- The deterministic assistant eval proves wiring and guarantees, not model reasoning.
+- Frontend tested with component tests, not in a real browser session by automation.
+- Nothing is deployed; the AWS document is a proposal.
