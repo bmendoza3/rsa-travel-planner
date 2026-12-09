@@ -32,6 +32,9 @@ fi
 if [ -f mock/pyproject.toml ]; then
   python_checks mock Mock
 fi
+if [ -f mcp/pyproject.toml ]; then
+  python_checks mcp MCP
+fi
 if [ -f frontend/package.json ]; then
   step "Frontend: typecheck"; run_in frontend npm run --silent typecheck
   step "Frontend: tests";     run_in frontend npm test --silent
