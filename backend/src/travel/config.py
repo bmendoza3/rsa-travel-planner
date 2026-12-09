@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     provider_timeout_seconds: float = 5.0
     booking_max_attempts: int = 3
     booking_retry_backoff_seconds: float = 0.5
+    booking_reconcile_min_age_seconds: int = 120
+    worker_poll_seconds: float = 1.0
+    reconcile_interval_seconds: float = 60.0
     storage_dir: str = "./storage"
 
 

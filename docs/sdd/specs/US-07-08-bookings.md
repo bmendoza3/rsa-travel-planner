@@ -32,7 +32,7 @@ PRD source: docs/assignment/prd.md#us-07, #us-08
 | Booking retains accepted offer and price | 07d | DONE |
 | pending/confirmed/failed/unknown distinguished | 07d, 08a | DONE |
 | Retry does not duplicate | 08a | DONE |
-| Reconcile unknown outcome via contract | 08b (manual) DONE · 08c (periodic job) NOT DONE |
+| Reconcile unknown outcome via contract | 08b (manual) DONE · 08c (queue sweep) DONE |
 | Failed vs unresolved distinguishable | 07d, 08a | DONE |
 | Partial success explained with next steps | 07d | DONE |
 | Interrupted operations never erase confirmed / fake success | 08a, 08b | DONE |

@@ -215,7 +215,7 @@ def fake_provider() -> Iterator[Callable[[int, object], FakeProvider]]:
 
 
 @pytest.fixture
-def settings(mock_provider: MockProvider) -> Settings:
+def settings(mock_provider: MockProvider, tmp_path: Path) -> Settings:
     return Settings(
         database_url=TEST_DB_URL,
         jwt_secret=JWT_SECRET,
@@ -225,6 +225,7 @@ def settings(mock_provider: MockProvider) -> Settings:
         provider_token="travel-demo-token",
         provider_timeout_seconds=2.0,
         booking_retry_backoff_seconds=0.0,
+        storage_dir=str(tmp_path / "storage"),
     )
 
 
@@ -232,7 +233,7 @@ def settings(mock_provider: MockProvider) -> Settings:
 def db(settings: Settings) -> Iterator[Session]:
     engine = create_engine(settings.database_url)
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE trip_members, trips, users RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE trip_members, trips, users, jobs RESTART IDENTITY CASCADE"))
     with Session(engine) as session:
         seed_users(session, PASSWORD)
         yield session

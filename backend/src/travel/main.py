@@ -4,14 +4,16 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from .api import auth, bookings, budget, itinerary, search, trips
+from .api import auth, bookings, budget, documents, itinerary, search, trips
 from .config import Settings, get_settings
 from .errors import AppError, install_error_handlers
+from .services.queue import PostgresJobQueue
 
 MAX_BODY_BYTES = 64 * 1024
 
@@ -20,6 +22,7 @@ def create_app(
     settings: Settings | None = None,
     clock: Callable[[], datetime] | None = None,
     sleep: Callable[[float], None] | None = None,
+    renderer: Any = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     if len(settings.jwt_secret) < 32:
@@ -35,6 +38,8 @@ def create_app(
     app.state.settings = settings
     app.state.clock = clock or (lambda: datetime.now(UTC))
     app.state.sleep = sleep or time.sleep
+    app.state.queue = PostgresJobQueue(app.state.clock)
+    app.state.renderer = renderer
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
     install_error_handlers(app)
@@ -61,4 +66,5 @@ def create_app(
     app.include_router(itinerary.router)
     app.include_router(bookings.router)
     app.include_router(budget.router)
+    app.include_router(documents.router)
     return app
