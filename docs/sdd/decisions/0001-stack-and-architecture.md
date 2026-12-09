@@ -23,6 +23,8 @@ Travel planning platform with provider integration, async documents, concurrent 
 | 13 | **Frontend: React + Vite + TypeScript** | HTMX, Streamlit | Standard; native `EventSource`; functional UI only. |
 | 14 | **Provider mock: hand-written FastAPI + schemathesis conformance tests** | Prism/codegen | Needs idempotency, persistence, state transitions, controllable clock and per-supplier fault injection; schemathesis proves schema conformance, own tests prove business rules. |
 | 15 | **Layout: `backend/`, `mock/`, `frontend/` at repo root** | apps/packages workspace | Simplest structure that is easy to explain. |
+| 16 | **Assistant LLM: `FakeLLM` first; one OpenAI-compatible adapter configured by env (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`)** so Groq, OpenAI-compatible gateways or local servers plug in without code changes. Own agent loop + local MCP client. | Groq remote MCP (Responses API), provider agent SDKs | Remote MCP needs a public HTTPS endpoint, hands loop control and the user token to a third party, and cannot be reproduced on localhost. Remote MCP is documented as an evaluated alternative. Model-backed evals run only when a key is provided. |
+| 17 | **Deployment: docker-compose for local; documented AWS reference architecture** (container service + managed Postgres + object storage + secrets manager + observability); nothing deployed | Compose only, Terraform | Satisfies the README requirement without unverifiable IaC. |
 | 8 | **Provider contract frozen** (SHA-256 checked in the gate) | — | The app only talks to the provider over HTTP via the contract. |
 
 ## Consequences
