@@ -1,6 +1,6 @@
 # US-01 — Create and return to a trip (+ authentication)
 
-Status: approved
+Status: implemented
 Cafés (complexity): ☕☕ planned (4 pts)
 Parent / slice: none
 PRD source: docs/assignment/prd.md#us-01--create-and-return-to-a-trip
@@ -66,7 +66,7 @@ Deterministic pytest against real Postgres (migrations applied by the test harne
 ## Traceability
 | PRD criterion | Behavior(s) | Test(s) | Status |
 |---------------|-------------|---------|--------|
-| Trip records destinations, dates, USD budget | B4, B6, B11 | — | NOT DONE |
-| Return in another session | B6, B7 | — | NOT DONE |
-| Survives restart | B8 | — | NOT DONE |
-| Invalid/incomplete input gives actionable feedback | B5 | — | NOT DONE |
+| Trip records destinations, dates, USD budget | B4, B6, B11 | `test_b4_*`, `test_b6_*`, `test_b11_*` | DONE |
+| Return in another session | B6, B7 | `test_b6_*`, `test_b7_*` | DONE |
+| Survives restart | B8 | `test_b8_trip_survives_application_restart` | DONE |
+| Invalid/incomplete input gives actionable feedback | B5 | `test_b5_*` (13 cases, nothing saved) | DONE |

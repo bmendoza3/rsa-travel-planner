@@ -1,0 +1,52 @@
+import json
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, Response
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from .api import auth, trips
+from .config import Settings, get_settings
+from .errors import AppError, install_error_handlers
+
+MAX_BODY_BYTES = 64 * 1024
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    if len(settings.jwt_secret) < 32:
+        raise RuntimeError("JWT_SECRET must be set to a random value of at least 32 characters.")
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        engine.dispose()
+
+    app = FastAPI(title="Travel planning API", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
+    install_error_handlers(app)
+
+    @app.middleware("http")
+    async def request_context(request: Request, call_next):  # type: ignore[no-untyped-def]
+        request.state.request_id = uuid.uuid4().hex
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+            err = AppError(413, "PAYLOAD_TOO_LARGE", "Request body too large.")
+            body = json.dumps(
+                {"code": err.code, "message": err.message, "requestId": request.state.request_id}
+            )
+            return Response(body, status_code=413, media_type="application/json")
+        response: Response = await call_next(request)
+        response.headers["X-Request-Id"] = request.state.request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    app.include_router(auth.router)
+    app.include_router(trips.router)
+    return app

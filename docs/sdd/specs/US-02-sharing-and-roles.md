@@ -1,6 +1,6 @@
 # US-02 — Share a trip with appropriate access
 
-Status: approved
+Status: implemented
 Cafés (complexity): ☕☕ planned (4 pts)
 Parent / slice: none
 PRD source: docs/assignment/prd.md#us-02--share-a-trip-with-appropriate-access
@@ -58,8 +58,8 @@ Pytest with real Postgres; matrix parametrized over roles (organizer/editor/view
 ## Traceability
 | PRD criterion | Behavior(s) | Test(s) | Status |
 |---------------|-------------|---------|--------|
-| Organizer can give view or edit access | B1, B6 | — | NOT DONE |
-| Editors plan; viewers cannot change/book/generate | B3, B10 | — | NOT DONE |
-| Participants read trip info | B9 | — | NOT DONE |
-| Nonparticipants cannot access | B3, B7, B9 | — | NOT DONE |
-| Permissions apply beyond visible controls | B10 (+ SSE/MCP slices) | — | NOT DONE |
+| Organizer can give view or edit access | B1, B6 | `test_b1_*`, `test_b6_*` | DONE |
+| Editors plan; viewers cannot change/book/generate | B3, B10 | `test_b3_*`, `test_b10_capability_matrix` (matrix grows with each endpoint) | PARTIAL (plan/book/document endpoints come in later slices) |
+| Participants read trip info | B9 | `test_b9_*` | DONE (documents: US-10) |
+| Nonparticipants cannot access | B3, B7, B9 | `test_b3_non_member_*`, `test_b7_*`, `test_b9_*` | DONE (documents: US-10) |
+| Permissions apply beyond visible controls | B10 (+ SSE/MCP slices) | direct HTTP matrix tests | PARTIAL (SSE and MCP pending) |

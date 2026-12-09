@@ -1,0 +1,20 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore")
+
+    database_url: str = "postgresql+psycopg://travel:travel@localhost:5433/travel"
+    jwt_secret: str = ""
+    jwt_ttl_seconds: int = 3600
+    seed_password: str = "demo-password"  # noqa: S105  # documented demo fixture, not a secret
+    provider_base_url: str = "http://localhost:4010/v1"
+    provider_token: str = "travel-demo-token"  # noqa: S105  # public demo value from the contract
+    storage_dir: str = "./storage"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
