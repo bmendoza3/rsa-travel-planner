@@ -10,8 +10,8 @@ NOW = datetime(2031, 1, 1, 12, 0, tzinfo=UTC)
 AUTH = {"Authorization": "Bearer travel-demo-token"}
 
 
-def make_client(now: datetime = NOW, control: bool = True) -> TestClient:
-    return TestClient(create_app(now=now, control_enabled=control))
+def make_client(now: datetime = NOW, control: bool = True, db_path: str = ":memory:") -> TestClient:
+    return TestClient(create_app(now=now, control_enabled=control, db_path=db_path))
 
 
 @pytest.fixture

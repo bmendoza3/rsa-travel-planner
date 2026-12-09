@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .bookings import DEFAULT_FAILURE, BookingStore, Conflict, Replay, body_hash, caller_of
 from .fixtures import (
     MAX_WINDOW_DAYS,
     SUPPLIERS,
@@ -40,6 +41,40 @@ class SearchRequest(BaseModel):
     providerId: str | None = Field(default=None, min_length=1, max_length=128)  # noqa: N815
 
 
+class MoneyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    amount: str = Field(pattern=_AMOUNT.pattern)
+    currency: Literal["USD"]
+
+
+class BookingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    clientReference: str = Field(min_length=1, max_length=128)  # noqa: N815
+    offerId: str = Field(min_length=1, max_length=128)  # noqa: N815
+    expectedOfferRevision: str = Field(min_length=1, max_length=256)  # noqa: N815
+    expectedPrice: MoneyIn  # noqa: N815
+
+
+class BookingControl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    behavior: Literal["ok", "lose_response", "unavailable", "rate_limited"] | None = None
+    outcome: Literal["confirmed", "pending", "failed"] | None = None
+    delayMs: StrictInt = Field(default=0, ge=0, le=MAX_DELAY_MS)  # noqa: N815
+    providerId: str | None = Field(default=None, max_length=128)  # noqa: N815
+
+
+class ReadsControl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    behavior: Literal["ok", "unavailable", "rate_limited"]
+
+
+class ResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    outcome: Literal["confirmed", "failed"]
+    bookingId: str | None = Field(default=None, max_length=128)  # noqa: N815
+    failure: dict[str, str] | None = None
+
+
 class ControlRequest(BaseModel):
     mode: Literal["ok", "unavailable", "timeout", "rate_limited", "slow"]
     delayMs: StrictInt = Field(default=0, ge=0, le=MAX_DELAY_MS)  # noqa: N815
@@ -67,6 +102,13 @@ def _has_null(raw: bytes) -> bool:
 DEMO_TOKEN_PREFIX = "travel-demo-token"  # noqa: S105  # nosec B105
 
 
+def _bearer(request: Request) -> str | None:
+    parts = request.headers.get("authorization", "").split()
+    if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].startswith(DEMO_TOKEN_PREFIX):
+        return parts[1]
+    return None
+
+
 def _authorized(request: Request) -> bool:
     """Demo auth: bearer must start with the demo prefix; the full token identifies the caller."""
     parts = request.headers.get("authorization", "").split()
@@ -85,12 +127,22 @@ async def _read_json_body(request: Request) -> bytes | JSONResponse:
     return raw
 
 
-def create_app(now: datetime | None = None, control_enabled: bool = False) -> FastAPI:
+def create_app(
+    now: datetime | None = None, control_enabled: bool = False, db_path: str = ":memory:"
+) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     initial_now = now
     modes: dict[str, ControlRequest] = {}
     overrides: dict[str, dict[str, Any]] = {}
     clock_state: dict[str, datetime | None] = {"now": now}
+    store = BookingStore(db_path)
+    booking_cfg: dict[str, Any] = {
+        "behavior": "ok",
+        "delayMs": 0,
+        "outcome": "confirmed",
+        "per": {},
+    }
+    reads_cfg = {"behavior": "ok"}
 
     def clock() -> datetime:
         fixed = clock_state["now"]
@@ -182,7 +234,141 @@ def create_app(now: datetime | None = None, control_enabled: bool = False) -> Fa
             return _error(404, "NOT_FOUND", "Offer not found.")
         return JSONResponse(apply_override(offer, overrides.get(offer_id)))
 
+    def _outage(behavior: str) -> Response | None:
+        if behavior == "unavailable":
+            return _error(503, "PROVIDER_UNAVAILABLE", "Provider temporarily unavailable.")
+        if behavior == "rate_limited":
+            return _error(429, "RATE_LIMITED", "Rate limit reached.")
+        return None
+
+    @app.post("/v1/bookings")
+    async def create_booking(request: Request) -> Response:
+        token = _bearer(request)
+        if token is None:
+            return _error(401, "UNAUTHORIZED", "Missing or invalid bearer token.")
+        key = request.headers.get("idempotency-key", "")
+        if not 1 <= len(key) <= 128:
+            return _error(400, "BAD_REQUEST", "Idempotency-Key header is required (1-128 chars).")
+        raw = await _read_json_body(request)
+        if isinstance(raw, JSONResponse):
+            return raw
+        if _has_null(raw):
+            return _error(400, "BAD_REQUEST", "null is not allowed.")
+        try:
+            req = BookingRequest.model_validate_json(raw, strict=True)
+        except ValidationError:
+            return _error(400, "BAD_REQUEST", "Invalid booking request.")
+        if (down := _outage(booking_cfg["behavior"])) is not None:
+            return down
+        caller = caller_of(token)
+        digest = body_hash(req.model_dump())
+        current = clock()
+        with store.lock:  # one critical section: check, validate and insert are atomic
+            prior = store.prior(caller, key, digest, req.clientReference)
+            if isinstance(prior, Replay):
+                return JSONResponse(prior.booking, status_code=200)
+            if isinstance(prior, Conflict):
+                return _error(409, prior.code, "Booking not created.")
+            base = offer_by_id(req.offerId, current)
+            if base is None:
+                return _error(404, "NOT_FOUND", "Offer not found.")
+            offer = apply_override(base, overrides.get(req.offerId))
+            if not offer["available"]:
+                return _error(409, "OFFER_UNAVAILABLE", "The offer is no longer available.")
+            if (
+                offer["revision"] != req.expectedOfferRevision
+                or offer["price"] != req.expectedPrice.model_dump()
+            ):
+                return _error(409, "OFFER_CHANGED", "The offer changed since it was reviewed.")
+            outcome = booking_cfg["per"].get(offer["providerId"], booking_cfg["outcome"])
+            created = store.create(
+                caller,
+                key,
+                digest,
+                req.clientReference,
+                offer,
+                outcome,
+                DEFAULT_FAILURE if outcome == "failed" else None,
+                current.isoformat(),
+            )
+        if booking_cfg["behavior"] == "lose_response":
+            await asyncio.sleep(booking_cfg["delayMs"] / 1000)
+        return JSONResponse(created, status_code=201)
+
+    async def _lookup(request: Request, fetch: Any) -> Response:
+        token = _bearer(request)
+        if token is None:
+            return _error(401, "UNAUTHORIZED", "Missing or invalid bearer token.")
+        if (down := _outage(reads_cfg["behavior"])) is not None:
+            return down
+        found = fetch(caller_of(token))
+        if found is None:
+            return _error(404, "NOT_FOUND", "Booking not found.")
+        return JSONResponse(found)
+
+    @app.get("/v1/bookings/by-reference/{client_reference}")
+    async def booking_by_reference(client_reference: str, request: Request) -> Response:
+        return await _lookup(request, lambda c: store.get_by_reference(c, client_reference))
+
+    @app.get("/v1/bookings/{booking_id}")
+    async def booking_by_id(booking_id: str, request: Request) -> Response:
+        return await _lookup(request, lambda c: store.get(c, booking_id))
+
     if control_enabled:
+
+        async def _control_body(request: Request, model: Any) -> Any:
+            if not _authorized(request):
+                return _error(401, "UNAUTHORIZED", "Missing or invalid bearer token.")
+            raw = await _read_json_body(request)
+            if isinstance(raw, JSONResponse):
+                return raw
+            try:
+                return model.model_validate_json(raw, strict=True)
+            except ValidationError:
+                return _error(400, "BAD_REQUEST", "Invalid control request.")
+
+        @app.put("/_control/bookings")
+        async def set_booking_mode(request: Request) -> Response:
+            ctl = await _control_body(request, BookingControl)
+            if isinstance(ctl, Response):
+                return ctl
+            if ctl.behavior is None and ctl.outcome is None:
+                return _error(400, "BAD_REQUEST", "Provide behavior and/or outcome.")
+            if ctl.providerId is not None and (
+                ctl.outcome is None or ctl.providerId not in SUPPLIERS
+            ):
+                return _error(
+                    400, "BAD_REQUEST", "providerId needs a known supplier and an outcome."
+                )
+            if ctl.behavior is not None:
+                booking_cfg["behavior"], booking_cfg["delayMs"] = ctl.behavior, ctl.delayMs
+            if ctl.outcome is not None:
+                if ctl.providerId:
+                    booking_cfg["per"][ctl.providerId] = ctl.outcome
+                else:
+                    booking_cfg["outcome"] = ctl.outcome
+            return Response(status_code=204)
+
+        @app.put("/_control/reads")
+        async def set_reads_mode(request: Request) -> Response:
+            ctl = await _control_body(request, ReadsControl)
+            if isinstance(ctl, Response):
+                return ctl
+            reads_cfg["behavior"] = ctl.behavior
+            return Response(status_code=204)
+
+        @app.post("/_control/bookings/resolve")
+        async def resolve_bookings(request: Request) -> Response:
+            ctl = await _control_body(request, ResolveRequest)
+            if isinstance(ctl, Response):
+                return ctl
+            failure = (ctl.failure or DEFAULT_FAILURE) if ctl.outcome == "failed" else None
+            result = store.resolve(ctl.outcome, failure, clock().isoformat(), ctl.bookingId)
+            if result == "not_found":
+                return _error(404, "NOT_FOUND", "Booking not found.")
+            if result == "terminal":
+                return _error(409, "CONFLICT", "Booking is already in a terminal state.")
+            return Response(status_code=204)
 
         @app.put("/_control/suppliers/{provider_id}")
         async def set_mode(provider_id: str, request: Request) -> Response:
@@ -255,6 +441,9 @@ def create_app(now: datetime | None = None, control_enabled: bool = False) -> Fa
                 return _error(401, "UNAUTHORIZED", "Missing or invalid bearer token.")
             modes.clear()
             overrides.clear()
+            store.reset()
+            booking_cfg.update(behavior="ok", delayMs=0, outcome="confirmed", per={})
+            reads_cfg["behavior"] = "ok"
             clock_state["now"] = initial_now
             return Response(status_code=204)
 
