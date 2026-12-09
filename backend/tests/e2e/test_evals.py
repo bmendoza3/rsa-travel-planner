@@ -27,6 +27,7 @@ WRITE_TOOL_HINT = re.compile(
 MONEY = re.compile(r"\b\d+\.\d{2}\b")
 
 REPORT: dict[str, list[dict[str, object]]] = {"search": [], "assistant": []}
+ANSWERS: list[tuple[str, str, str, list[str]]] = []  # (case id, question, answer, expected phrases)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -45,6 +46,18 @@ def _write_report(request):
             f"| {r['id']} | {'yes' if r['passed'] else 'NO'} | {r['metrics']} |" for r in rows
         ]
         lines.append("")
+    if ANSWERS:
+        lines += ["## answers (model-backed, as returned; for human review)", ""]
+        for cid, question, answer, expected in ANSWERS:
+            lines += [
+                f"### {cid}",
+                f"- question: {question}",
+                f"- expected phrase(s): {expected}",
+                "- answer:",
+                "",
+                *[f"> {ln}" for ln in answer[:1500].splitlines()],
+                "",
+            ]
     tag = "model" if "not llm" not in suite and "llm" in suite else "deterministic"
     (EVALS / "reports").mkdir(exist_ok=True)
     (EVALS / "reports" / f"latest-{tag}.md").write_text("\n".join(lines))
@@ -203,6 +216,9 @@ def test_assistant_eval_model_backed(stack, api, mock_provider, case):
             "passed": checks["readOnly"] and checks["grounding"],
             "metrics": f"{checks} {detail}",
         }
+    )
+    ANSWERS.append(
+        (case["id"], case["question"], data["answer"], case["expect"].get("mustMention", []))
     )
     assert checks["readOnly"], detail
     assert checks["grounding"], detail
