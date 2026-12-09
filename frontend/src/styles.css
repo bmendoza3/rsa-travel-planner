@@ -24,3 +24,9 @@ table { width: 100%; border-collapse: collapse; } td, th { padding: 6px; border-
 .muted { color: #5b6878; font-size: 13px; } .right { text-align: right; }
 .live { font-size: 12px; } .live.on { color: #14622d; } .live.off { color: #8a1c1c; }
 pre.answer { white-space: pre-wrap; font: inherit; margin: 0; }
+
+.answer { line-height: 1.45; overflow-wrap: anywhere; }
+.answer h1, .answer h2, .answer h3 { font-size: 1.05rem; margin: .8em 0 .3em; }
+.answer p, .answer ul, .answer ol { margin: .4em 0; }
+.answer table { border-collapse: collapse; margin: .5em 0; font-size: .92rem; }
+.answer th, .answer td { border: 1px solid #c9d3e0; padding: .25rem .5rem; text-align: left; }

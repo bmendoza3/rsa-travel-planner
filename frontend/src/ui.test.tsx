@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { ApiError, setToken } from "./api";
 import { Conflict } from "./Conflict";
-import { Bookings, Documents, Plan, type Ctx } from "./tabs";
+import { Assistant, Bookings, Documents, Plan, type Ctx } from "./tabs";
 
 afterEach(() => {
   cleanup();
@@ -101,5 +101,32 @@ describe("documents", () => {
     for (const label of ["Waiting", "In progress", "Complete", "Failed"]) expect(screen.getByText(label)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download PDF" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+});
+
+describe("assistant answers (Markdown from the model is untrusted)", () => {
+  async function ask(answer: string) {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ answer, toolCalls: [], limitations: [] }), { status: 200 })));
+    const { container } = render(<Assistant {...ctx(snap())} />);
+    await userEvent.type(screen.getByLabelText("Ask the assistant"), "hi");
+    await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+    await screen.findByText(/Looked at/);
+    return container;
+  }
+
+  it("renders bold, headings, lists and tables instead of raw symbols", async () => {
+    const c = await ask("### Budget\n\n- **Total**: 1500 USD\n\n| Hotel | Price |\n|---|---|\n| Urban | 190.00 |");
+    expect(c.querySelector("h3")?.textContent).toBe("Budget");
+    expect(c.querySelector(".answer strong")?.textContent).toBe("Total");
+    expect(c.querySelector("li")).not.toBeNull();
+    expect(c.querySelector("table td")?.textContent).toBe("Urban");
+    expect(c.textContent).not.toContain("**");
+  });
+
+  it("never turns model output into live HTML, scripts or links", async () => {
+    const c = await ask('<img src=x onerror="alert(1)"><script>alert(2)</script> [click](http://evil.example)');
+    expect(c.querySelector("img, script")).toBeNull();
+    expect(c.querySelector("a")).toBeNull();
+    expect(c.textContent).toContain("click");
   });
 });

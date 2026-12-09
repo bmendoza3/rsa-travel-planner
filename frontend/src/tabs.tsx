@@ -1,3 +1,5 @@
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useState } from "react";
 import { ApiError, downloadFile, messageOf, request } from "./api";
 import { BOOKING_LABEL, DOC_LABEL, usd, when } from "./format";
@@ -319,7 +321,7 @@ export function Assistant({ tripId }: Ctx) {
           <p><strong>You:</strong> {t.q}</p>
           {t.err && <div role="alert" className="banner bad">{t.err}</div>}
           {t.a && (<div className="banner info">
-            <pre className="answer">{t.a.answer}</pre>
+            <div className="answer"><Markdown remarkPlugins={[remarkGfm]} disallowedElements={["img", "script"]} unwrapDisallowed components={{ a: ({ children }) => <>{children}</> }}>{t.a.answer}</Markdown></div>
             <div className="muted">Looked at: {t.a.toolCalls.map((c: any) => `${c.name}${c.ok ? "" : " (failed)"}`).join(", ") || "nothing"}</div>
             {t.a.limitations.length > 0 && <div className="muted">Limits: {t.a.limitations.join(" · ")}</div>}
           </div>)}
