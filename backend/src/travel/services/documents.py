@@ -9,7 +9,6 @@ from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any, Protocol
-from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -68,8 +67,12 @@ def snapshot_hash(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(canonical(snapshot)).hexdigest()
 
 
+def _escape(value: str) -> str:
+    return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _p(text: object, style: Any) -> Paragraph:
-    return Paragraph(escape(str(text)), style)  # user/provider text is never parsed as markup
+    return Paragraph(_escape(str(text)), style)  # user/provider text is never parsed as markup
 
 
 class ReportLabRenderer:
