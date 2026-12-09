@@ -7,7 +7,7 @@ public contract**; it never touches the mock's database or `/_control/*`.
 ## Sample data
 
 Deterministic fixtures in `src/mock_provider/fixtures.py`: four origins, two suppliers per category
-(lodging, transport, activity). Behavior is specified in `docs/sdd/specs/US-03a-mock-search.md`,
+(accommodation, transport, activity). Behavior is specified in `docs/sdd/specs/US-03a-mock-search.md`,
 `US-07a-mock-offer-lookup.md`, `US-07b-mock-bookings.md`.
 
 ## Reproduce failure behavior

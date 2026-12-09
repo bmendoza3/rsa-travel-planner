@@ -10,7 +10,7 @@ Every scenario below is also an automated test (named in brackets), so it can be
 ## A. Main workflow (UI)
 
 1. Log in as **ana**, create a trip (name, destination, dates, budget in USD).
-2. *Search* tab: search lodging / transport (origin required) / activity; compare offers (USD, `validUntil`).
+2. *Search* tab: search accommodation / transport (origin required) / activity; compare offers (USD, `validUntil`).
    If a supplier is down, you get `partial` with a warning and the other supplier's results [`test_us03b`].
 3. Add offers to the itinerary; reorder; see the budget bar and any issues (gaps, overlaps, expired prices).
 4. *Sharing*: add **beto** as editor and **carla** as viewer. Log in as carla: everything is visible, nothing editable;
