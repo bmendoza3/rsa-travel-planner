@@ -21,6 +21,8 @@ Decisions: ADR 0001 #16 (own `LLMClient`, FakeLLM first, OpenAI-compatible adapt
 | B11 | Failures of dependencies | MCP unreachable → 503 `ASSISTANT_UNAVAILABLE`; model error → 502 `ASSISTANT_MODEL_ERROR`; both with safe messages (no keys, no stack traces). |
 | B12 | Authorization | 401 without/with forged token; outsider 404; viewer/editor/organizer 200. |
 | B13 | Provider adapter | `OpenAICompatibleClient` (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`) maps our message/tool types to `/chat/completions` and back; no provider SDK types leave the adapter; the key is only sent in the header and never logged. |
+| B14 | Dates are verified | Every date the answer states must exist in the tool outputs it was based on. ISO-like dates (`YYYY-MM-DD`, any year length) must match a tool date exactly; written dates (`Feb 12 2031`, `12 Feb 2031`) need a 4-digit year that appears in the tool dates. Violations are listed in `limitations` ("could not be verified … check them in the app"); the answer is still returned (we warn, we do not rewrite). Found with a real model: it wrote `20231`. Heuristic (regex): it does not catch every wrong date. |
+| B15 | No invented UI/support | The system prompt tells the model to copy dates exactly as returned and not to describe screens, buttons, menus or support channels; it may only say that the user can make the change themselves in the application. Prompt-level only: invented UI text is **not** detected automatically (accepted limit). |
 
 ## Deterministic vs model-backed
 Deterministic suite (this spec): FakeLLM/ScriptedLLM, real MCP process, real backend. Model-backed evals (opt-in, cost/setup documented) live under `evals/` (separate step).
@@ -34,3 +36,4 @@ Deterministic suite (this spec): FakeLLM/ScriptedLLM, real MCP process, real bac
 | Says so if nothing suitable | B5 | same | DONE |
 | Tool failures made clear | B6, B11 | same | DONE |
 | Read-only for all roles | B7, B8, B9 | same | DONE |
+| Recommendations not invented (dates) | B14, B15 | `backend/tests/test_us11_dates.py`, eval check `dates` | DONE |

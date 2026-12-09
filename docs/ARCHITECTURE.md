@@ -37,7 +37,7 @@ per-story specs in `docs/sdd/specs/` (each has a traceability table to tests).
 | Budget counts only `confirmed` as spent; money is Decimal/USD, half-up rounding documented | `test_us05*` | USD only |
 | A document is a frozen snapshot; file corruption/missing file is detected, not served | `test_us09b`, `test_us10` | No template versioning; single-node volume (S3 is a drop-in) |
 | Permissions identical in REST, SSE and MCP; viewer cannot write; outsider gets 404 | authz matrix tests, MCP tests, SSE tests | Test identities, not a real IdP |
-| Assistant is read-only and grounded | MCP tool enumeration test; evals (grounding, read-only) | `FakeLLM` proves wiring, **not** model quality; one model-backed run (6/6 on grounding/read-only) is in `evals/reports/`, evals are opt-in; in-memory rate limit per process |
+| Assistant is read-only and grounded (amounts and dates) | MCP tool enumeration test; evals (grounding, dates, read-only); `test_us11_dates` | date check is a regex heuristic and invented UI wording is only discouraged by the prompt, not detected; `FakeLLM` proves wiring, **not** model quality; one model-backed run (6/6 on grounding/read-only) is in `evals/reports/`, evals are opt-in; in-memory rate limit per process |
 | Live events resume without gaps | `test_us09c` | SSE is DB polling, no event pruning |
 | Contract unchanged | `scripts/check.sh` SHA-256 | – |
 

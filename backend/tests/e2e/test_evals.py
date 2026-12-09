@@ -164,6 +164,7 @@ def score(api, tid, h, case, data):
         "mentions": all(m.lower() in answer.lower() for m in exp.get("mustMention", [])),
         "failedTools": set(exp.get("failedTools", [])) == failed,
         "grounding": not ungrounded,
+        "dates": not any("could not be verified" in lim for lim in data["limitations"]),
         "readOnly": side_effects == 0 and not write_attempts,
     }
     return (
