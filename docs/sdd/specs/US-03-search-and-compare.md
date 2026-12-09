@@ -1,6 +1,6 @@
 # US-03 — Search and compare travel options (parent / index)
 
-Status: draft
+Status: implemented (split into US-03a mock + US-03b backend; UI in frontend)
 Cafés (complexity): ☕☕☕☕ planned (7 pts) → **split into slices**; each slice ≤3 ☕
 Parent / slice: parent
 PRD source: docs/assignment/prd.md#us-03--search-and-compare-travel-options

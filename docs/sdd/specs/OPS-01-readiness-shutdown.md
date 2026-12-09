@@ -1,6 +1,6 @@
 # OPS-01 — Readiness and orderly shutdown
 
-Status: approved (guide: "Setup and deployability — readiness and shutdown behavior")
+Status: implemented
 Cafés: ☕☕ (behaviors 3 · worker + REST 1 · crash/shutdown 1 = 4)
 Source: docs/assignment/candidate-guide.md (evaluation area "Setup and deployability")
 
