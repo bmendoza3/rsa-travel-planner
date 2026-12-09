@@ -12,7 +12,15 @@ from ..deps import Access, get_session, parse_uuid, require_trip_role
 from ..errors import invalid, not_found
 from ..models import ACTIVE_BOOKING_STATUSES, Booking, Checkout, ItineraryItem
 from ..providers.client import ProviderClient, ProviderError
-from ..services.bookings import NEXT_STEPS, OUTCOMES, booking_out, money, new_intent, submit
+from ..services.bookings import (
+    NEXT_STEPS,
+    OUTCOMES,
+    booking_out,
+    money,
+    new_intent,
+    reconcile,
+    submit,
+)
 
 router = APIRouter(prefix="/api/trips")
 AMOUNT = r"^(0|[1-9][0-9]*)\.[0-9]{2}$"
@@ -39,6 +47,11 @@ class CheckoutIn(BaseModel):
 def _client(request: Request) -> ProviderClient:
     s = request.app.state.settings
     return ProviderClient(s.provider_base_url, s.provider_token, s.provider_timeout_seconds)
+
+
+def _retry_policy(request: Request) -> tuple[int, float, Any]:
+    s = request.app.state.settings
+    return s.booking_max_attempts, s.booking_retry_backoff_seconds, request.app.state.sleep
 
 
 def _active(session: Session, trip_id: uuid.UUID) -> dict[uuid.UUID, Booking]:
@@ -166,7 +179,7 @@ def checkout(
 
     client = _client(request)
     for item_id, intent in pending:
-        results[item_id] = submit(session, client, intent)
+        results[item_id] = submit(session, client, intent, *_retry_policy(request))
     for item_id, extra in results.items():
         if extra["outcome"] == "already_active":
             existing = _active(session, access.trip.id).get(item_id)
@@ -208,3 +221,27 @@ def get_booking(
     if row is None:
         raise not_found("Booking not found.")
     return booking_out(row)
+
+
+@router.post("/{trip_id}/bookings/{booking_id}/refresh")
+def refresh_booking(
+    booking_id: str,
+    request: Request,
+    access: Access = Depends(require_trip_role("book")),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
+) -> dict[str, Any]:
+    bid = parse_uuid(booking_id)
+    row = (
+        session.scalar(select(Booking).where(Booking.id == bid, Booking.trip_id == access.trip.id))
+        if bid
+        else None
+    )
+    if row is None:
+        raise not_found("Booking not found.")
+    outcome = reconcile(session, _client(request), row, *_retry_policy(request))
+    session.refresh(row)
+    return {
+        "booking": booking_out(row),
+        "refresh": {"result": outcome["result"]},
+        "nextSteps": outcome["nextSteps"],
+    }

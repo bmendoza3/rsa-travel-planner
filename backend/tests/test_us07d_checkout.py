@@ -125,10 +125,16 @@ def test_b2_provider_receives_the_persisted_reference_and_key(
     from travel.main import create_app
 
     fake = fake_provider(503, {"code": "X", "message": "x"})
-    app = create_app(settings.model_copy(update={"provider_base_url": fake.url}))
+    app = create_app(
+        settings.model_copy(
+            update={"provider_base_url": fake.url, "booking_retry_backoff_seconds": 0.0}
+        )
+    )
     with TestClient(app) as c:
         checkout(c, ana, tid, terms(stay))
-    (post,) = [r for r in fake.requests if r["method"] == "POST"]
+    posts = [r for r in fake.requests if r["method"] == "POST"]
+    assert len({r["idempotency_key"] for r in posts}) == 1  # retries reuse the intent
+    post = posts[0]
     ref, key = db.execute(
         text("SELECT client_reference, idempotency_key FROM bookings WHERE trip_id = :t"),
         {"t": tid},
@@ -240,7 +246,9 @@ def test_b8_lost_response_is_unknown_even_though_the_provider_booked(
     from travel.main import create_app
 
     mock_provider.booking_mode(behavior="lose_response", delayMs=900)
-    app = create_app(settings.model_copy(update={"provider_timeout_seconds": 0.3}))
+    app = create_app(
+        settings.model_copy(update={"provider_timeout_seconds": 0.3, "booking_max_attempts": 1})
+    )
     with TestClient(app) as c:
         x = result(checkout(c, ana, tid, terms(stay)), stay)
     assert x["outcome"] == "unknown"

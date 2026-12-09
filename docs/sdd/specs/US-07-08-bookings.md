@@ -30,9 +30,9 @@ PRD source: docs/assignment/prd.md#us-07, #us-08
 | Changed price/option requires confirmation of new terms | 07d | DONE |
 | Unavailable option cannot be presented as booked | 07d | DONE |
 | Booking retains accepted offer and price | 07d | DONE |
-| pending/confirmed/failed/unknown distinguished | 07d, 08a | PARTIAL (07d: unknown on indefinite outcome) |
-| Retry does not duplicate | 08a | NOT DONE |
-| Reconcile unknown outcome via contract | 08b, 08c | NOT DONE |
-| Failed vs unresolved distinguishable | 07d, 08a | NOT DONE |
+| pending/confirmed/failed/unknown distinguished | 07d, 08a | DONE |
+| Retry does not duplicate | 08a | DONE |
+| Reconcile unknown outcome via contract | 08b (manual) DONE · 08c (periodic job) NOT DONE |
+| Failed vs unresolved distinguishable | 07d, 08a | DONE |
 | Partial success explained with next steps | 07d | DONE |
-| Interrupted operations never erase confirmed / fake success | 08a, 08b | NOT DONE |
+| Interrupted operations never erase confirmed / fake success | 08a, 08b | DONE |

@@ -1,7 +1,9 @@
 """Booking orchestration: one intent per item, persisted before any provider call."""
 
 import logging
+import time
 import uuid
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
@@ -16,6 +18,8 @@ from ..providers.client import (
 )
 
 log = logging.getLogger("travel.bookings")
+
+RECONCILABLE = ("submitting", "unknown", "pending")
 
 OUTCOMES = (
     "confirmed",
@@ -110,30 +114,84 @@ def _fail(b: Booking, code: str, message: str) -> None:
     b.status, b.failure_code, b.failure_message = "failed", code, message
 
 
-def submit(session: Session, client: ProviderClient, b: Booking) -> dict[str, Any]:
-    """Send the persisted intent once; classify the answer. Returns outcome + extras."""
-    b.attempts += 1
+def submit(
+    session: Session,
+    client: ProviderClient,
+    b: Booking,
+    max_attempts: int = 3,
+    backoff: float = 0.5,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Send the persisted intent; retry indefinite answers with the SAME key and reference.
+
+    Definitive answers (accepted or rejected) stop immediately. If every attempt is indefinite
+    the booking becomes `unknown`: it may exist at the provider, so it is neither failed nor
+    confirmed. Retrying is safe because the provider replays by Idempotency-Key.
+    """
     extras: dict[str, Any] = {}
-    outcome: str
-    try:
-        pb = client.create_booking(
-            b.idempotency_key,
-            b.client_reference,
-            b.offer_id,
-            b.expected_revision,
-            money(b.expected_price),
-        )
-    except ProviderRejected as rej:
-        outcome = _on_rejected(b, rej, client, extras)
-    except ProviderError as exc:
-        # Timeout / unreachable / 503 / malformed answer: the booking may exist. Never "failed".
-        b.status, b.failure_code, b.failure_message = "unknown", exc.reason, None
-        outcome = "unknown"
-    else:
-        _apply_provider_booking(b, pb)
-        outcome = pb.status
+    outcome = "unknown"
+    for attempt in range(1, max_attempts + 1):
+        b.attempts += 1
+        session.commit()  # the attempt is durable before the call (crash evidence)
+        try:
+            pb = client.create_booking(
+                b.idempotency_key,
+                b.client_reference,
+                b.offer_id,
+                b.expected_revision,
+                money(b.expected_price),
+            )
+        except ProviderRejected as rej:
+            outcome = _on_rejected(b, rej, client, extras)
+            break
+        except ProviderError as exc:
+            b.status, b.failure_code, b.failure_message = "unknown", exc.reason, None
+            if attempt < max_attempts:
+                session.commit()
+                sleep(backoff * attempt)
+                continue
+            outcome = "unknown"
+        else:
+            _apply_provider_booking(b, pb)
+            outcome = pb.status
+        break
     session.commit()
     return {"outcome": outcome, "nextSteps": NEXT_STEPS[outcome], **extras}
+
+
+def reconcile(
+    session: Session,
+    client: ProviderClient,
+    b: Booking,
+    max_attempts: int = 3,
+    backoff: float = 0.5,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Bring a non-terminal booking in line with the provider (never touches terminal ones)."""
+    if b.status not in RECONCILABLE:
+        return {"result": "unchanged", "nextSteps": NEXT_STEPS.get(b.status, [])}
+    try:
+        pb = client.get_booking_by_reference(b.client_reference)
+    except ProviderError as exc:
+        if exc.reason == "PROVIDER_BAD_RESPONSE":
+            return {"result": "bad_provider_response", "nextSteps": NEXT_STEPS["unknown"]}
+        return {"result": "provider_unavailable", "nextSteps": NEXT_STEPS["unknown"]}
+    if pb is None:
+        # "No visible record" is not proof of absence: replay the same intent (idempotent).
+        sent = submit(session, client, b, max_attempts, backoff, sleep)
+        return {"result": "resubmitted", "nextSteps": sent["nextSteps"], **_extras(sent)}
+    if pb.clientReference != b.client_reference:
+        log.error("provider returned a booking for a different reference")
+        return {"result": "bad_provider_response", "nextSteps": NEXT_STEPS["unknown"]}
+    before = b.status
+    _apply_provider_booking(b, pb)
+    session.commit()
+    result = "updated" if b.status != before else "unchanged"
+    return {"result": result, "nextSteps": NEXT_STEPS[b.status]}
+
+
+def _extras(sent: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in sent.items() if k not in ("outcome", "nextSteps")}
 
 
 def _on_rejected(

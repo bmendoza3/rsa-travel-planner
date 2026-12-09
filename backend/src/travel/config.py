@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     provider_base_url: str = "http://localhost:4010/v1"
     provider_token: str = "travel-demo-token"  # noqa: S105  # public demo value from the contract
     provider_timeout_seconds: float = 5.0
+    booking_max_attempts: int = 3
+    booking_retry_backoff_seconds: float = 0.5
     storage_dir: str = "./storage"
 
 

@@ -1,4 +1,5 @@
 import json
+import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -16,7 +17,9 @@ MAX_BODY_BYTES = 64 * 1024
 
 
 def create_app(
-    settings: Settings | None = None, clock: Callable[[], datetime] | None = None
+    settings: Settings | None = None,
+    clock: Callable[[], datetime] | None = None,
+    sleep: Callable[[float], None] | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     if len(settings.jwt_secret) < 32:
@@ -31,6 +34,7 @@ def create_app(
     app = FastAPI(title="Travel planning API", lifespan=lifespan)
     app.state.settings = settings
     app.state.clock = clock or (lambda: datetime.now(UTC))
+    app.state.sleep = sleep or time.sleep
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
     install_error_handlers(app)

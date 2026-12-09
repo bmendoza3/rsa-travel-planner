@@ -224,6 +224,7 @@ def settings(mock_provider: MockProvider) -> Settings:
         provider_base_url=mock_provider.url,
         provider_token="travel-demo-token",
         provider_timeout_seconds=2.0,
+        booking_retry_backoff_seconds=0.0,
     )
 
 
