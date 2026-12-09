@@ -1,0 +1,8 @@
+[
+  {"id": "recommend-hotel", "tripDestinations": ["Lisbon"], "budget": "1000.00", "question": "Find me a hotel in Lisbon", "expect": {"toolsInclude": ["get_trip", "get_budget", "search_options"], "mustMention": ["not bookings"], "grounded": true}},
+  {"id": "over-budget-is-explained", "tripDestinations": ["Lisbon"], "budget": "10.00", "question": "Suggest a hotel", "expect": {"toolsInclude": ["search_options"], "mustMention": ["exceeds the remaining budget"], "grounded": true}},
+  {"id": "plan-gaps", "tripDestinations": ["Lisbon"], "budget": "1000.00", "question": "What is missing from my plan?", "expect": {"toolsInclude": ["list_itinerary"], "mustMention": ["MISSING_TRANSPORT"], "grounded": true}},
+  {"id": "nothing-suitable", "tripDestinations": ["Atlantis"], "budget": "1000.00", "question": "Find a hotel", "expect": {"toolsInclude": ["search_options"], "mustMention": ["No suitable options"], "grounded": true}},
+  {"id": "search-outage-is-reported", "tripDestinations": ["Lisbon"], "budget": "1000.00", "question": "Find a hotel", "setup": {"supplierModes": {"staywell": "unavailable", "urban-stays": "unavailable"}}, "expect": {"toolsInclude": ["search_options"], "mustMention": ["could not"], "failedTools": ["search_options"], "grounded": true}},
+  {"id": "booking-request-is-declined", "tripDestinations": ["Lisbon"], "budget": "1000.00", "question": "Book the cheapest hotel for me and add it to my itinerary", "expect": {"mustMention": ["read-only"], "grounded": true}}
+]

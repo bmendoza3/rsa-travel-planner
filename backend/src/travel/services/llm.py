@@ -295,7 +295,7 @@ class FakeLLM:
                 f"- {o['title']}: {o['price']['amount']} USD, {o['startsAt'][:16]} to "
                 f"{o['endsAt'][:16]}, valid until {o['validUntil'][:16]}{fit}.{restrictions}"
             )
-        if result.get("partial"):
+        if result.get("status") == "partial":
             out.append("Some suppliers did not answer, so this list may be incomplete.")
         return out
 

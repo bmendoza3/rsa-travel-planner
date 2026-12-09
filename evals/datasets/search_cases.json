@@ -1,0 +1,111 @@
+[
+ {
+  "id": "lodging-lisbon",
+  "request": {
+   "category": "accommodation",
+   "startsOn": "2031-02-10",
+   "endsOn": "2031-02-12",
+   "travelers": 2
+  },
+  "tripDestination": "Lisbon",
+  "expect": {
+   "minOffers": 2,
+   "providers": [
+    "staywell",
+    "urban-stays"
+   ],
+   "status": "complete"
+  }
+ },
+ {
+  "id": "transport-from-madrid",
+  "request": {
+   "category": "transport",
+   "origin": "Madrid",
+   "startsOn": "2031-02-10",
+   "endsOn": "2031-02-10",
+   "travelers": 1
+  },
+  "tripDestination": "Lisbon",
+  "expect": {
+   "minOffers": 2,
+   "providers": [
+    "skyline-air",
+    "rail-iberia"
+   ],
+   "status": "complete"
+  }
+ },
+ {
+  "id": "activities-day",
+  "request": {
+   "category": "activity",
+   "startsOn": "2031-02-11",
+   "endsOn": "2031-02-11",
+   "travelers": 3
+  },
+  "tripDestination": "Lisbon",
+  "expect": {
+   "minOffers": 2,
+   "providers": [
+    "localtours",
+    "adventura"
+   ],
+   "status": "complete"
+  }
+ },
+ {
+  "id": "barcelona-lodging",
+  "request": {
+   "category": "accommodation",
+   "startsOn": "2031-03-01",
+   "endsOn": "2031-03-04",
+   "travelers": 4
+  },
+  "tripDestination": "Barcelona",
+  "expect": {
+   "minOffers": 2,
+   "status": "complete"
+  }
+ },
+ {
+  "id": "unknown-destination-is-empty-not-error",
+  "request": {
+   "category": "accommodation",
+   "startsOn": "2031-02-10",
+   "endsOn": "2031-02-12",
+   "travelers": 2
+  },
+  "tripDestination": "Atlantis",
+  "expect": {
+   "minOffers": 0,
+   "maxOffers": 0,
+   "status": "empty"
+  }
+ },
+ {
+  "id": "one-supplier-down-keeps-the-other",
+  "request": {
+   "category": "accommodation",
+   "startsOn": "2031-02-10",
+   "endsOn": "2031-02-12",
+   "travelers": 2
+  },
+  "tripDestination": "Lisbon",
+  "setup": {
+   "supplierModes": {
+    "staywell": "unavailable"
+   }
+  },
+  "expect": {
+   "minOffers": 1,
+   "providers": [
+    "urban-stays"
+   ],
+   "warningProviders": [
+    "staywell"
+   ],
+   "status": "partial"
+  }
+ }
+]

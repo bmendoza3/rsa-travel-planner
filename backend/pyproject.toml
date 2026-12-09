@@ -47,6 +47,7 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "S", "UP"]
 [tool.ruff.lint.per-file-ignores]
+"tests/e2e/*" = ["E501", "F811", "S101", "S105", "S106", "S603", "S607"]
 "tests/*" = ["E501", "S101", "S105", "S106", "S603", "S607"]
 "migrations/*" = ["E501"]
 
