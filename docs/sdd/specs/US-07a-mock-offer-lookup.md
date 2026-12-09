@@ -26,6 +26,7 @@ The application must never trust prices sent by a browser: when an editor select
 | B2 | Unknown or malformed id | Unknown, malformed or hostile ids (`x`, `../etc/passwd`, 500 chars) → 404 `NOT_FOUND`, never 500. |
 | B3 | Same offer as search | For an id returned by search, `GET` returns the identical offer (same revision) at the same clock. |
 | B4 | Revision semantics | Revision is stable while price, availability, schedule, party size and `validUntil` are unchanged, and changes when any of them changes. |
+| B8 | Stable quote deadline | `validUntil` is the end of the current half-hour window plus 1 h (so a freshly issued quote is valid 30–60 min) and does not move while the window lasts; hence `revision` is stable between lookups until terms change or the deadline rolls over. Before this, `validUntil` slid (`now + 1 h` per call) and every lookup returned a new revision, so any real-clock booking was rejected as OFFER_CHANGED (found by running the UI; the tests used a frozen clock). |
 | B5 | Quote refresh | After the clock passes `validUntil`, `GET` returns a future `validUntil` and a **new** revision (terms can still be quoted). |
 | B6 | Started offers | If the offer's `startsAt` is not after the clock, `GET` returns it with `available=false` (200), not 404. |
 | B7 | Scenario control: offer override | `PUT /_control/offers/{id} {price?, available?}` changes price/availability for lookup **and** search; revision changes accordingly; `reset` clears it. |
@@ -48,4 +49,5 @@ Same bearer rule as search; id parsing is allowlist-based (`[a-z0-9.\-]` segment
 | GET /offers/{id} returns latest quote + availability | B1–B3, B6 | — | DONE (tests: mock/tests/test_offers.py) |
 | Revision changes with price/availability/schedule/party/validity | B4, B5, B7 | — | DONE (tests: mock/tests/test_offers.py) |
 | Expired quote refreshed with new revision | B5 | — | DONE (tests: mock/tests/test_offers.py) |
+| Quote stable until it expires; booking after minutes accepted | B8 | — | DONE (tests: `test_b8_*` in test_offers.py, `test_b9_*` in test_bookings.py) |
 | Reproducible change scenarios for booking tests | B7, B8 | — | DONE (tests: mock/tests/test_offers.py) |

@@ -179,3 +179,24 @@ def test_b8_controls_disabled_and_authenticated():
     with make_client() as c:
         assert c.post("/_control/clock", json={"now": NOW.isoformat()}).status_code == 401
         assert c.put("/_control/offers/x", json={"available": False}).status_code == 401
+
+
+# ---- B8 a quote deadline is stable until it expires (found by running the UI with the real clock)
+def test_b8_validity_and_revision_are_stable_within_a_quote_window(client):
+    offer = first_offer(client, ACCOM)
+    later = (NOW + timedelta(minutes=10)).isoformat()
+    assert client.post("/_control/clock", json={"now": later}, headers=AUTH).status_code == 204
+    again = get_offer(client, offer["id"]).json()
+    assert again["validUntil"] == offer["validUntil"]
+    assert again["revision"] == offer["revision"]
+
+
+def test_b8_quote_is_valid_for_at_least_thirty_minutes_when_issued(client):
+    for minutes in (0, 7, 29, 30, 44, 59):
+        t = NOW + timedelta(minutes=minutes)
+        assert (
+            client.post("/_control/clock", json={"now": t.isoformat()}, headers=AUTH).status_code
+            == 204
+        )
+        offer = first_offer(client, ACCOM)
+        assert datetime.fromisoformat(offer["validUntil"]) - t >= timedelta(minutes=30)

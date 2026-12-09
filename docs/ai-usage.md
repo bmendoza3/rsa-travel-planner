@@ -47,6 +47,9 @@ Requirements: Claude Code, `uv` (Python 3.12), Node 22, Docker with compose, `gi
 - The guide evaluates readiness and shutdown behavior and there was none; added `/healthz`, `/readyz`, orderly worker shutdown and compose healthchecks (OPS-01).
 - CLAUDE.md required an ADR for every relevant decision but only two ADRs existed; ADR 0003 now records the later decisions (written after the fact: a process deviation). ADR 0002 described a `jobs/` package that does not exist; corrected.
 
+**Found only by using the UI with the real clock (final check)**
+- Every booking failed with "terms changed — new price $190.00" (same price). Root cause: the mock's quote deadline slid with the clock (`now + 1 h` on each call), so each lookup had a new `revision`. All 300+ tests used a frozen clock and could not see it; the full automated gate was green while the main workflow was broken in the default setup. Fixed test-first in the mock (stable half-hour quote windows). Lesson: a green gate is not a substitute for running the product.
+
 **Model-backed evals**
 - The first model id the agent suggested (from memory) was retired (HTTP 404); then the free-tier limit returned 429. Added a bounded 429 retry honoring `Retry-After`, logging of the provider error code, and an eval pause option.
 - A pytest traceback printed the API key into the working session. The key was rotated; runs now use `--tb=line`. The key never entered the repository (gitleaks over history is clean).

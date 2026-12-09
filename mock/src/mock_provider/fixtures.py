@@ -25,6 +25,9 @@ DESTINATIONS = {"lisbon": "Lisbon", "barcelona": "Barcelona", "santiago": "Santi
 ORIGINS = {"madrid": "Madrid", "lisbon": "Lisbon", "barcelona": "Barcelona", "santiago": "Santiago"}
 MAX_WINDOW_DAYS = 90
 VALIDITY = timedelta(hours=1)
+QUOTE_WINDOW_MINUTES = (
+    30  # a quote deadline stays fixed within a window (contract: revision follows it)
+)
 CENT = Decimal("0.01")
 
 _ACTIVITIES = {
@@ -103,7 +106,7 @@ def _offer(
         "price": _money(total),
         "revision": "pending",
         "available": available,
-        "validUntil": (now + VALIDITY).isoformat(),
+        "validUntil": quote_deadline(now).isoformat(),
         "restrictions": _RESTRICTIONS[provider],
     }
     if origin:
@@ -202,6 +205,18 @@ def offers_for(
                 )
             )
     return out
+
+
+def quote_deadline(now: datetime) -> datetime:
+    """Deadline shared by every quote issued in the same half-hour window.
+
+    A sliding `now + 1h` made every lookup a different quote (new revision each call), so a booking
+    made seconds after a review was rejected as OFFER_CHANGED. Issued quotes stay valid 30-60 min.
+    """
+    start = now.replace(
+        minute=now.minute - now.minute % QUOTE_WINDOW_MINUTES, second=0, microsecond=0
+    )
+    return start + VALIDITY
 
 
 def revision_of(offer: dict[str, Any]) -> str:

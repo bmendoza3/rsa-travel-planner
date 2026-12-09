@@ -370,3 +370,12 @@ def test_control_bookings_rejects_bad_input(client):
         == 400
     )
     assert resolve(client, "confirmed", bookingId="nope").status_code == 404
+
+
+def test_b9_booking_with_a_quote_seen_minutes_ago_is_accepted(client):
+    """Real clocks move between review and checkout; the quote must not 'change' by itself."""
+    offer = offer_of(client)
+    later = (NOW + timedelta(minutes=10)).isoformat()
+    assert client.post("/_control/clock", json={"now": later}, headers=AUTH).status_code == 204
+    r = book(client, offer)
+    assert r.status_code == 201, r.text
