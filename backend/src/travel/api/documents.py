@@ -9,6 +9,7 @@ from ..deps import Access, get_session, parse_uuid, require_trip_role
 from ..errors import AppError, not_found
 from ..models import Document
 from ..services.documents import KIND, build_snapshot, file_path, snapshot_hash, verify_file
+from ..services.events import publish
 
 router = APIRouter(prefix="/api/trips")
 
@@ -77,6 +78,7 @@ def request_document(
         with session.begin_nested():
             session.add(doc)
             session.flush()
+            publish(session, access.trip.id, "documents", ref=str(doc.id))
             request.app.state.queue.enqueue(
                 session, KIND, {"documentId": str(doc.id)}, dedupe_key=f"document:{doc.id}"
             )
@@ -129,6 +131,7 @@ def retry_document(
     doc.status, doc.attempts, doc.error_code, doc.error_message = "queued", 0, None, None
     doc.file_sha256 = doc.file_size = doc.completed_at = None
     try:
+        publish(session, access.trip.id, "documents", ref=str(doc.id))
         request.app.state.queue.enqueue(
             session, KIND, {"documentId": str(doc.id)}, dedupe_key=f"document:{doc.id}"
         )
@@ -155,6 +158,7 @@ def download_document(
     if problem is not None:
         doc.status, doc.error_code = "failed", problem
         doc.error_message = "The stored file does not match its record. Regenerate the document."
+        publish(session, access.trip.id, "documents", ref=str(doc.id))
         session.commit()
         raise AppError(409, "DOCUMENT_FILE_INVALID", "The stored file is damaged or missing.")
     data = file_path(request.app.state.settings.storage_dir, doc.id).read_bytes()

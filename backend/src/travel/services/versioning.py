@@ -7,6 +7,7 @@ from ..deps import Access
 from ..errors import AppError, not_found
 from ..models import ItineraryItem, Trip, TripChange, User
 from ..serializers import item_out, trip_out
+from .events import publish
 
 MAX_CHANGES_REPORTED = 50
 
@@ -37,6 +38,7 @@ def bump_version(
             summary=summary,
         )
     )
+    publish(session, access.trip.id, "trip", version=int(new_version))
     return int(new_version)
 
 

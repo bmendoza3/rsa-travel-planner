@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request, Response
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from .api import auth, bookings, budget, documents, itinerary, search, trips
+from .api import auth, bookings, budget, documents, events, itinerary, search, trips
 from .config import Settings, get_settings
 from .errors import AppError, install_error_handlers
 from .services.queue import PostgresJobQueue
@@ -67,4 +67,5 @@ def create_app(
     app.include_router(bookings.router)
     app.include_router(budget.router)
     app.include_router(documents.router)
+    app.include_router(events.router)
     return app

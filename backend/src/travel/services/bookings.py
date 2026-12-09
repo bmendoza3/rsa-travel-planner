@@ -16,6 +16,7 @@ from ..providers.client import (
     ProviderError,
     ProviderRejected,
 )
+from .events import publish
 
 log = logging.getLogger("travel.bookings")
 
@@ -155,6 +156,7 @@ def submit(
             _apply_provider_booking(b, pb)
             outcome = pb.status
         break
+    publish(session, b.trip_id, "bookings", ref=str(b.id))
     session.commit()
     return {"outcome": outcome, "nextSteps": NEXT_STEPS[outcome], **extras}
 
@@ -185,8 +187,10 @@ def reconcile(
         return {"result": "bad_provider_response", "nextSteps": NEXT_STEPS["unknown"]}
     before = b.status
     _apply_provider_booking(b, pb)
-    session.commit()
     result = "updated" if b.status != before else "unchanged"
+    if result == "updated":
+        publish(session, b.trip_id, "bookings", ref=str(b.id))
+    session.commit()
     return {"result": result, "nextSteps": NEXT_STEPS[b.status]}
 
 

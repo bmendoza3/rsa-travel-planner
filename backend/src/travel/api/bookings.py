@@ -21,6 +21,7 @@ from ..services.bookings import (
     reconcile,
     submit,
 )
+from ..services.events import publish
 
 router = APIRouter(prefix="/api/trips")
 AMOUNT = r"^(0|[1-9][0-9]*)\.[0-9]{2}$"
@@ -168,6 +169,8 @@ def checkout(
         try:
             with session.begin_nested():  # the partial unique index is the double-booking guard
                 session.add(intent)
+                session.flush()
+                publish(session, access.trip.id, "bookings", ref=str(intent.id))
         except IntegrityError:
             results[item_id] = {
                 "outcome": "already_active",

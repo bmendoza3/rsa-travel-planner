@@ -20,6 +20,7 @@ from ..errors import AppError, invalid
 from ..models import Trip, TripMember, User
 from ..schemas import MemberAdd, MemberRoleUpdate, TripCreate, TripUpdate
 from ..serializers import member_out, trip_out
+from ..services.events import publish
 from ..services.versioning import bump_version
 
 router = APIRouter(prefix="/api/trips")
@@ -121,6 +122,7 @@ def add_member(
         raise AppError(404, "USER_NOT_FOUND", "No user with that email.")
     session.add(TripMember(trip_id=access.trip.id, user_id=target.id, role=body.role))
     try:
+        publish(session, access.trip.id, "members", ref=str(target.id))
         session.commit()
     except IntegrityError:
         session.rollback()
@@ -158,6 +160,7 @@ def change_role(
 ) -> dict[str, Any]:
     member, user = _target_member(session, access.trip.id, user_id)
     member.role = body.role
+    publish(session, access.trip.id, "members", ref=user_id)
     session.commit()
     return member_out(user, body.role)
 
@@ -170,5 +173,6 @@ def remove_member(
 ) -> Response:
     member, _ = _target_member(session, access.trip.id, user_id)
     session.delete(member)
+    publish(session, access.trip.id, "members", ref=user_id)
     session.commit()
     return Response(status_code=204)

@@ -21,6 +21,7 @@ from ..models import Booking, Document, ItineraryItem, Trip
 from ..serializers import item_out, trip_out
 from .bookings import booking_out
 from .budget import compute_budget
+from .events import publish
 
 log = logging.getLogger("travel.documents")
 
@@ -209,6 +210,7 @@ def generate_document_job(session: Session, payload: dict[str, Any], ctx: Any) -
     if doc is None or doc.status == "ready":
         return
     doc.status, doc.attempts = "generating", doc.attempts + 1
+    publish(session, doc.trip_id, "documents", ref=str(doc.id))
     session.commit()
     renderer: DocumentRenderer = ctx.renderer or ReportLabRenderer()
     try:
@@ -219,6 +221,7 @@ def generate_document_job(session: Session, payload: dict[str, Any], ctx: Any) -
         doc.error_code, doc.error_message = "RENDER_FAILED", "The document could not be generated."
         if doc.attempts >= MAX_DOCUMENT_ATTEMPTS:
             doc.status = "failed"
+            publish(session, doc.trip_id, "documents", ref=str(doc.id))
             session.commit()
             return
         doc.status = "queued"
@@ -227,4 +230,5 @@ def generate_document_job(session: Session, payload: dict[str, Any], ctx: Any) -
     doc.file_sha256, doc.file_size = hashlib.sha256(data).hexdigest(), len(data)
     doc.status, doc.error_code, doc.error_message = "ready", None, None
     doc.completed_at = ctx.clock()
+    publish(session, doc.trip_id, "documents", ref=str(doc.id))
     session.commit()

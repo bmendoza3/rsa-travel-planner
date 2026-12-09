@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     booking_reconcile_min_age_seconds: int = 120
     worker_poll_seconds: float = 1.0
     reconcile_interval_seconds: float = 60.0
+    sse_max_seconds: float = 300.0
+    sse_poll_seconds: float = 0.5
+    sse_heartbeat_seconds: float = 15.0
     storage_dir: str = "./storage"
 
 
