@@ -25,6 +25,10 @@ Travel planning platform with provider integration, async documents, concurrent 
 | 15 | **Layout: `backend/`, `mock/`, `frontend/` at repo root** | apps/packages workspace | Simplest structure that is easy to explain. |
 | 16 | **Assistant LLM: `FakeLLM` first; one OpenAI-compatible adapter configured by env (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`)** so Groq, OpenAI-compatible gateways or local servers plug in without code changes. Own agent loop + local MCP client. | Groq remote MCP (Responses API), provider agent SDKs | Remote MCP needs a public HTTPS endpoint, hands loop control and the user token to a third party, and cannot be reproduced on localhost. Remote MCP is documented as an evaluated alternative. Model-backed evals run only when a key is provided. |
 | 17 | **Deployment: docker-compose for local; documented AWS reference architecture** (container service + managed Postgres + object storage + secrets manager + observability); nothing deployed | Compose only, Terraform | Satisfies the README requirement without unverifiable IaC. |
+| 18 | **Itinerary as normalized rows** (`itinerary_items`: position + offer snapshot incl. price, `validUntil`, `revision`); one `version` per trip | Single JSONB document | SQL constraints, simple expired-price and overlap checks; snapshots keep history meaningful when provider data changes. |
+| 19 | **Sharing: organizer adds an existing seeded user with a role** (`trip_members`: organizer/editor/viewer) | Invitation links with tokens | No token leakage surface; invitation system is out of scope per PRD. |
+| 20 | **IDs: UUID v7 / ULID** (time-ordered) | UUID v4, serial ints | Unguessable plus index locality. Object-level authorization is still enforced on every access. |
+| 21 | **Money: `NUMERIC(12,2)` + `Decimal`**, USD only | Integer cents | Matches the contract's 2-decimal strings; rounding rule documented. |
 | 8 | **Provider contract frozen** (SHA-256 checked in the gate) | — | The app only talks to the provider over HTTP via the contract. |
 
 ## Consequences
