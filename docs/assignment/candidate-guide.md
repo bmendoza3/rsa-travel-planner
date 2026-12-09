@@ -8,7 +8,7 @@ Read the documents in this order:
 
 1. This guide: constraints, evaluation, submission, and review.
 2. [Product requirements](prd.md): user stories, acceptance criteria, and scope.
-3. [External provider contract](openAPI.json): the API you will mock and consume.
+3. [External provider contract](../../contracts/provider/openAPI.json): the API you will mock and consume.
 
 The backend must use **Python or TypeScript**. The assistant's read-only application tools must use **Model Context Protocol (MCP)**. You choose the frameworks, runtime, frontend stack, and infrastructure. A modular monolith and microservices are equally valid.
 
@@ -35,7 +35,7 @@ Include a short note on how you used AI and verified its output. We do not need 
 
 ## External provider mock
 
-Implement a mock from the supplied [OpenAPI contract](openAPI.json), then integrate your backend with it over HTTP. Commercial provider access is not required.
+Implement a mock from the supplied [OpenAPI contract](../../contracts/provider/openAPI.json), then integrate your backend with it over HTTP. Commercial provider access is not required.
 
 The contract defines the provider's operations, data, and behavior, including price validity, booking idempotency, errors, and reconciliation.
 

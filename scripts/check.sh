@@ -24,7 +24,11 @@ fi
 
 # Provider mock
 if [ -f mock/pyproject.toml ]; then
-  step "Mock: tests"; ( cd mock && run uv run pytest )
+  step "Mock: lint"; ( cd mock && run uv run ruff check . )
+  step "Mock: types"; ( cd mock && run uv run mypy )
+  step "Mock: security (bandit)"; ( cd mock && run uv run bandit -q -r src )
+  step "Mock: dependency audit"; ( cd mock && run uv run pip-audit )
+  step "Mock: tests (incl. contract conformance)"; ( cd mock && run uv run pytest -q )
 fi
 
 # Frontend

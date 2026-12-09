@@ -22,7 +22,7 @@ The required product includes shared trips, provider search, itinerary editing, 
 
 All budgets, offers, bookings, and documents use USD. Currency conversion is out of scope. Users edit itineraries and request bookings through the application; the assistant only reads and recommends.
 
-The [OpenAPI contract](openAPI.json) represents an external travel provider with multiple logical suppliers. It covers offers and bookings. The mock and application must communicate through that contract.
+The [OpenAPI contract](../../contracts/provider/openAPI.json) represents an external travel provider with multiple logical suppliers. It covers offers and bookings. The mock and application must communicate through that contract.
 
 You may limit destinations, sample data, and travel rules if the required behavior remains demonstrable. Document those limits.
 

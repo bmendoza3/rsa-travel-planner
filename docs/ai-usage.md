@@ -15,4 +15,7 @@ _Deliverable required by the candidate guide. Keep updated as work proceeds._
 ## How output was verified
 - Specs written before tests; tests shown failing before implementation.
 - Gate run before every commit; failure scenarios reproduced with fault injection, not only happy-path mocks.
-- (Fill in: what AI got wrong and how it was caught.)
+- **What AI got wrong, and how it was caught** (keep appending):
+  - Mock search (US-03a): the first AI-written implementation accepted `null` for optional fields, accepted any non-empty bearer token, and returned 405 without `Allow`. Behavior tests I (the AI) wrote did not catch these; schemathesis run against the unchanged contract did. Fixed test-first.
+  - A refactor introduced a regression (pydantic strict mode rejecting ISO date strings after a `before` validator); the existing tests caught it immediately.
+  - A first "red" run was invalid (errors from a wrong stub signature, not from missing behavior); redone until failures were behavioral.
