@@ -1,3 +1,22 @@
+# One command: docker compose up --build   (then open http://localhost:8080)
+# Configuration comes from .env (copy .env.example). Defaults make a local demo work offline
+# with the deterministic FakeLLM; set LLM_* in .env to use a real model.
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://travel:travel@db:5432/travel
+  JWT_SECRET: ${JWT_SECRET:?copy .env.example to .env and set JWT_SECRET}
+  JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-3600}
+  SEED_PASSWORD: ${SEED_PASSWORD:-demo-password}
+  PROVIDER_BASE_URL: http://mock:4010/v1
+  PROVIDER_TOKEN: ${PROVIDER_TOKEN:-travel-demo-token}
+  STORAGE_DIR: /data/storage
+  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+  LLM_BASE_URL: ${LLM_BASE_URL:-}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-}
+  MCP_URL: http://mcp:4020/mcp
+  BOOKING_MAX_ATTEMPTS: ${BOOKING_MAX_ATTEMPTS:-3}
+  BOOKING_RETRY_BACKOFF_SECONDS: ${BOOKING_RETRY_BACKOFF_SECONDS:-0.5}
+
 services:
   db:
     image: postgres:16-alpine
@@ -14,5 +33,52 @@ services:
       retries: 30
     volumes:
       - pgdata:/var/lib/postgresql/data
+
+  mock:
+    build: ./mock
+    environment:
+      MOCK_CONTROL_ENABLED: ${MOCK_CONTROL_ENABLED:-false}
+      MOCK_NOW: ${MOCK_NOW:-}
+    ports:
+      - "4010:4010"
+    volumes:
+      - mockdata:/data
+
+  backend:
+    build: ./backend
+    environment: *backend-env
+    depends_on:
+      db: { condition: service_healthy }
+      mock: { condition: service_started }
+    ports:
+      - "8000:8000"
+    volumes:
+      - storage:/data/storage
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "travel.worker"]
+    environment: *backend-env
+    depends_on:
+      backend: { condition: service_started }
+    volumes:
+      - storage:/data/storage
+
+  mcp:
+    build: ./mcp
+    environment:
+      BACKEND_URL: http://backend:8000
+    ports:
+      - "4020:4020"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
 volumes:
   pgdata:
+  mockdata:
+  storage:

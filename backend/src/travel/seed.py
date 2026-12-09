@@ -32,3 +32,19 @@ def seed_users(session: Session, password: str) -> None:
         if email not in existing:
             session.add(User(email=email, display_name=name, password_hash=pw_hash))
     session.commit()
+
+
+def main() -> None:  # pragma: no cover - CLI used by the container entrypoint
+    from sqlalchemy import create_engine
+
+    from .config import get_settings
+
+    settings = get_settings()
+    engine = create_engine(settings.database_url)
+    with Session(engine) as session:
+        seed_users(session, settings.seed_password)
+    print("demo users ready")  # noqa: T201
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()
