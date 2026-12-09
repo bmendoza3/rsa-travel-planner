@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationInfo, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 
 MAX_BUDGET = Decimal("9999999999.99")
 _BUDGET_RE = re.compile(r"^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$")
@@ -72,6 +72,57 @@ class TripCreate(BaseModel):
         if Decimal(v) > MAX_BUDGET:
             raise ValueError("exceeds the maximum supported budget (9999999999.99)")
         return v
+
+
+class TripUpdate(BaseModel):
+    """Partial update; every provided field is validated exactly like on creation."""
+
+    name: str | None = None
+    destinations: list[str] | None = Field(default=None, min_length=1, max_length=10)
+    startsOn: str | None = None  # noqa: N815
+    endsOn: str | None = None  # noqa: N815
+    budget: str | None = None
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> "TripUpdate":
+        if not self.model_fields_set:
+            raise ValueError("provide at least one field to update")
+        if any(getattr(self, f) is None for f in self.model_fields_set):
+            raise ValueError("null is not allowed")
+        return self
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        return None if v is None else TripCreate._name(v)
+
+    @field_validator("destinations")
+    @classmethod
+    def _destinations(cls, v: list[str] | None) -> list[str] | None:
+        return None if v is None else TripCreate._destinations(v)
+
+    @field_validator("startsOn")
+    @classmethod
+    def _starts(cls, v: str | None) -> str | None:
+        if v is not None:
+            _parse_date(v)
+        return v
+
+    @field_validator("endsOn")
+    @classmethod
+    def _ends(cls, v: str | None, info: ValidationInfo) -> str | None:
+        if v is None:
+            return v
+        end = _parse_date(v)
+        start_raw = info.data.get("startsOn")
+        if start_raw is not None and end < _parse_date(start_raw):
+            raise ValueError("must be on or after startsOn")
+        return v
+
+    @field_validator("budget")
+    @classmethod
+    def _budget(cls, v: str | None) -> str | None:
+        return None if v is None else TripCreate._budget(v)
 
 
 class MemberAdd(BaseModel):

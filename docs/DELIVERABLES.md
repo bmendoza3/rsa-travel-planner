@@ -4,7 +4,7 @@ Honest, living checklist. Source: `docs/assignment/candidate-guide.md` ("Deliver
 
 | # | Required deliverable | Status | Where / what is missing |
 |---|----------------------|--------|-------------------------|
-| 1 | Repository with frontend, backend, provider mock, read-only MCP layer, assistant integration, tests | 🟡 | `mock/` ✅ (54 tests). `backend/`: US-01 trips/auth and US-02 sharing done (62 tests, real PostgreSQL + Alembic). MCP, assistant, frontend ⬜ |
+| 1 | Repository with frontend, backend, provider mock, read-only MCP layer, assistant integration, tests | 🟡 | `mock/` ✅ (54 tests). `backend/`: US-01/02/03b/04/06 done (146 tests, real PostgreSQL + Alembic + real mock process). Bookings, documents, SSE pending. MCP, assistant, frontend ⬜ |
 | 2 | Supplied OpenAPI contract, unchanged | ✅ | `contracts/provider/openAPI.json` (SHA-256 verified by `scripts/check.sh`) |
 | 3 | Sample data + instructions to reproduce mock behavior | 🟡 | Fixtures in `mock/src/mock_provider/fixtures.py`, behavior in `docs/sdd/specs/US-03a-mock-search.md`; `mock/README.md` ⬜ |
 | 4 | Everything needed to run + example configuration | 🟡 | `.env.example` ✅, `docker-compose.yml` (db only so far) 🟡 |

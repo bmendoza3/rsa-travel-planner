@@ -8,36 +8,21 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..deps import Access, current_user, get_session, parse_uuid, require_trip_role
-from ..errors import AppError
+from ..deps import (
+    Access,
+    current_user,
+    get_session,
+    if_match_version,
+    parse_uuid,
+    require_trip_role,
+)
+from ..errors import AppError, invalid
 from ..models import Trip, TripMember, User
-from ..schemas import MemberAdd, MemberRoleUpdate, TripCreate
+from ..schemas import MemberAdd, MemberRoleUpdate, TripCreate, TripUpdate
+from ..serializers import member_out, trip_out
+from ..services.versioning import bump_version
 
 router = APIRouter(prefix="/api/trips")
-
-
-def trip_out(trip: Trip, role: str) -> dict[str, Any]:
-    return {
-        "id": str(trip.id),
-        "name": trip.name,
-        "destinations": list(trip.destinations),
-        "startsOn": trip.starts_on.isoformat(),
-        "endsOn": trip.ends_on.isoformat(),
-        "budget": f"{trip.budget:.2f}",
-        "version": trip.version,
-        "role": role,
-        "createdAt": trip.created_at.isoformat(),
-        "updatedAt": trip.updated_at.isoformat(),
-    }
-
-
-def member_out(user: User, role: str) -> dict[str, Any]:
-    return {
-        "userId": str(user.id),
-        "email": user.email,
-        "displayName": user.display_name,
-        "role": role,
-    }
 
 
 @router.post("", status_code=201)
@@ -60,6 +45,34 @@ def create_trip(
     session.commit()  # trip + organizer membership are one transaction
     session.refresh(trip)
     return trip_out(trip, "organizer")
+
+
+@router.patch("/{trip_id}")
+def update_trip(
+    body: TripUpdate,
+    response: Response,
+    access: Access = Depends(require_trip_role("manage")),  # noqa: B008
+    expected: int = Depends(if_match_version),  # noqa: B008
+    session: Session = Depends(get_session),  # noqa: B008
+) -> dict[str, Any]:
+    trip = access.trip
+    starts = date.fromisoformat(body.startsOn) if body.startsOn else trip.starts_on
+    ends = date.fromisoformat(body.endsOn) if body.endsOn else trip.ends_on
+    if starts > ends:
+        raise invalid("endsOn", "must be on or after startsOn")
+    changed = sorted(body.model_fields_set)
+    new_version = bump_version(session, access, expected, "trip.updated", {"fields": changed})
+    if body.name is not None:
+        trip.name = body.name
+    if body.destinations is not None:
+        trip.destinations = body.destinations
+    trip.starts_on, trip.ends_on = starts, ends
+    if body.budget is not None:
+        trip.budget = Decimal(body.budget)
+    session.commit()
+    session.refresh(trip)
+    response.headers["ETag"] = f'"{new_version}"'
+    return trip_out(trip, access.role)
 
 
 @router.get("")

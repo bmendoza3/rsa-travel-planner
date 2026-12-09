@@ -11,9 +11,11 @@ from sqlalchemy.orm import Session
 
 from ..deps import Access, get_session, if_match_version, parse_uuid, require_trip_role
 from ..errors import AppError, invalid, not_found
-from ..models import ItineraryItem, Trip, TripChange
+from ..models import ItineraryItem
 from ..providers.client import ProviderClient, ProviderError
+from ..serializers import item_out
 from ..services.itinerary import NOTES, ItemView, detect_issues
+from ..services.versioning import bump_version
 
 router = APIRouter(prefix="/api/trips")
 
@@ -27,30 +29,6 @@ class OrderIn(BaseModel):
     itemIds: list[str] = Field(max_length=200)  # noqa: N815
 
 
-def item_out(i: ItineraryItem) -> dict[str, Any]:
-    return {
-        "id": str(i.id),
-        "position": i.position,
-        "offerId": i.offer_id,
-        "providerId": i.provider_id,
-        "category": i.category,
-        "title": i.title,
-        "description": i.description,
-        "destination": i.destination,
-        "origin": i.origin,
-        "startsAt": i.starts_at.isoformat(),
-        "endsAt": i.ends_at.isoformat(),
-        "travelers": i.travelers,
-        "price": {"amount": f"{i.price:.2f}", "currency": "USD"},
-        "offerRevision": i.offer_revision,
-        "validUntil": i.valid_until.isoformat(),
-        "available": i.available,
-        "restrictions": list(i.restrictions),
-        "costKind": "estimate",
-        "addedAt": i.created_at.isoformat(),
-    }
-
-
 def load_items(session: Session, trip_id: uuid.UUID) -> list[ItineraryItem]:
     return list(
         session.scalars(
@@ -59,35 +37,6 @@ def load_items(session: Session, trip_id: uuid.UUID) -> list[ItineraryItem]:
             .order_by(ItineraryItem.position)
         )
     )
-
-
-def bump_version(
-    session: Session, access: Access, expected: int, action: str, summary: dict[str, object]
-) -> int:
-    """Atomically advance the trip version iff it still equals `expected`; log the change.
-
-    The UPDATE ... WHERE version = expected is the concurrency guard: of two concurrent writers
-    holding the same version, exactly one succeeds (the other re-evaluates after the row lock).
-    """
-    new_version = session.execute(
-        update(Trip)
-        .where(Trip.id == access.trip.id, Trip.version == expected)
-        .values(version=Trip.version + 1, updated_at=func.now())
-        .returning(Trip.version)
-    ).scalar()
-    if new_version is None:
-        session.rollback()
-        raise AppError(409, "VERSION_CONFLICT", "The trip changed since you loaded it.")
-    session.add(
-        TripChange(
-            trip_id=access.trip.id,
-            version=new_version,
-            user_id=access.user.id,
-            action=action,
-            summary=summary,
-        )
-    )
-    return int(new_version)
 
 
 def _etag(response: Response, version: int) -> None:
