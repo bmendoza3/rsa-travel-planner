@@ -7,7 +7,7 @@ Honest, living checklist. Source: `docs/assignment/candidate-guide.md` ("Deliver
 | 1 | Repository with frontend, backend, provider mock, read-only MCP layer, assistant integration, tests | ✅ | `frontend/` (18 tests), `backend/` (302), `mock/` (117), `mcp/` (29), assistant in `backend/src/travel/services/assistant.py` |
 | 2 | Supplied OpenAPI contract, unchanged | ✅ | `contracts/provider/openAPI.json` (SHA-256 verified by `scripts/check.sh`) |
 | 3 | Sample data + instructions to reproduce mock behavior | ✅ | `mock/README.md`, fixtures in `mock/src/mock_provider/fixtures.py`, `docs/DEMO.md` |
-| 4 | Everything needed to run + example configuration | ✅ | `.env.example`, `docker-compose.yml` (all services), Dockerfiles. Verified: images build, stack starts, login works |
+| 4 | Everything needed to run + example configuration | ✅ | `.env.example`, `docker-compose.yml` (all services, healthchecks, named volumes for data retention), Dockerfiles; `/healthz`, `/readyz`, orderly worker shutdown (`docs/sdd/specs/OPS-01-readiness-shutdown.md`). Verified: images build, stack starts healthy, login works |
 | 5 | README: setup, checks, tests, evaluations, deployment approach | ✅ | `README.md`, `docs/deployment-aws.md` |
 | 6 | Short architecture explanation | ✅ | `docs/ARCHITECTURE.md`, ADRs, specs |
 | 7 | Demo walkthrough (workflow + failure/concurrency) | ✅ | `docs/DEMO.md` (scenarios mapped to tests) |

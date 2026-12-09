@@ -14,10 +14,10 @@ Every scenario below is also an automated test (named in brackets), so it can be
    If a supplier is down, you get `partial` with a warning and the other supplier's results [`test_us03b`].
 3. Add offers to the itinerary; reorder; see the budget bar and any issues (gaps, overlaps, expired prices).
 4. *Sharing*: add **beto** as editor and **carla** as viewer. Log in as carla: everything is visible, nothing editable;
-   **dan** gets 404 for the trip [`test_us02`, authz matrix].
+   **dan** gets 404 for the trip [`test_us02_members`, authz matrix].
 5. *Bookings*: review (price changes need explicit acceptance), checkout; statuses move submitting → pending → confirmed.
 6. *Documents*: generate the trip document (async job; status updates live); download the PDF.
-7. *Assistant*: ask "does it fit the budget?" — answers cite tool results; asking it to book is refused [`test_assistant`, evals].
+7. *Assistant*: ask "does it fit the budget?" — answers cite tool results; asking it to book is refused [`e2e/test_assistant`, evals].
 
 ## B. Concurrency
 
@@ -33,7 +33,7 @@ Control calls go to the mock directly (`http://localhost:4010`):
 # 1. response lost after the provider recorded the booking → local status "unknown", never "failed"
 curl -X PUT localhost:4010/_control/bookings -H 'content-type: application/json' -d '{"behavior":"lose_response"}'
 #    checkout in the UI → booking shows "unknown"; reset behavior, press "refresh" (or wait for the
-#    reconcile job) → it resolves via GET /bookings/by-reference, with NO second booking [`test_us08a`, `test_us08b`]
+#    reconcile job) → it resolves via GET /bookings/by-reference, with NO second booking [`test_us08_recovery`]
 curl -X PUT localhost:4010/_control/bookings -H 'content-type: application/json' -d '{"behavior":"ok"}'
 
 # 2. provider confirms later (pending → confirmed)
@@ -45,7 +45,7 @@ curl -X PUT localhost:4010/_control/suppliers/<providerId> -H 'content-type: app
 ```
 
 Double click on checkout or retrying the request never creates a second provider booking (same
-`Idempotency-Key`) [`test_us07d`].
+`Idempotency-Key`) [`test_us07d_checkout`].
 
 ## D. Document integrity
 

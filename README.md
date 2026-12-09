@@ -24,8 +24,8 @@ Open http://localhost:8080. Demo users (password `demo-password`, from `SEED_PAS
 | Service | URL | Notes |
 |---------|-----|-------|
 | frontend (nginx) | http://localhost:8080 | proxies `/api` to the backend, SSE unbuffered |
-| backend API | http://localhost:8000 | migrations + seed run at start |
-| worker | – | same image; documents + booking reconciliation |
+| backend API | http://localhost:8000 | migrations + seed run at start; `GET /healthz` (liveness), `GET /readyz` (DB readiness) |
+| worker | – | same image; documents + booking reconciliation; stops cleanly on SIGTERM after its current job |
 | MCP server | http://localhost:4020/mcp | read-only, acts with the caller's token |
 | provider mock | http://localhost:4010 | implements the frozen contract; `/_control/*` **off** by default |
 | PostgreSQL | localhost:5433 | databases `travel` and `travel_test` |

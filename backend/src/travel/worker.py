@@ -5,6 +5,8 @@ is at-least-once.
 """
 
 import logging
+import signal
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -79,10 +81,10 @@ def reconcile_sweep(session: Session, payload: dict[str, Any], ctx: WorkerContex
             log.exception("reconcile failed for booking %s", booking.id)
 
 
-def run_pending(ctx: WorkerContext, limit: int = 100) -> int:
-    """Process claimable jobs until none remain (or `limit`). Returns how many were handled."""
+def run_pending(ctx: WorkerContext, limit: int = 100, stop: threading.Event | None = None) -> int:
+    """Process claimable jobs until none remain, `limit`, or `stop` is set (between jobs)."""
     handled = 0
-    while handled < limit:
+    while handled < limit and not (stop and stop.is_set()):
         with ctx.session_factory.begin() as session:
             job = ctx.queue.claim(session, ctx.worker_id)
         if job is None:
@@ -122,16 +124,21 @@ def main() -> None:  # pragma: no cover - process entry point
     logging.basicConfig(level=logging.INFO)
     app = create_app()
     ctx = context_from_app(app)
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())  # finish the current job, then exit
     next_sweep = 0.0
     log.info("worker %s started", ctx.worker_id)
-    while True:
+    while not stop.is_set():
         now = time.monotonic()
         if now >= next_sweep:
             with ctx.session_factory.begin() as session:
                 enqueue_reconcile_sweep(session, ctx.queue)
             next_sweep = now + ctx.settings.reconcile_interval_seconds
-        if run_pending(ctx) == 0:
-            time.sleep(ctx.settings.worker_poll_seconds)
+        if run_pending(ctx, stop=stop) == 0:
+            stop.wait(ctx.settings.worker_poll_seconds)
+    log.info("worker %s stopped", ctx.worker_id)
+    app.state.engine.dispose()
 
 
 if __name__ == "__main__":  # pragma: no cover

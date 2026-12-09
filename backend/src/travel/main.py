@@ -1,4 +1,5 @@
 import json
+import logging
 import time
 import uuid
 from collections import defaultdict, deque
@@ -8,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from .api import assistant, auth, bookings, budget, documents, events, itinerary, search, trips
@@ -70,6 +71,22 @@ def create_app(
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz", include_in_schema=False)
+    def readyz() -> Response:
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except Exception:
+            logging.getLogger("travel").exception("readiness check failed")
+            return Response(
+                '{"status":"unavailable"}', status_code=503, media_type="application/json"
+            )
+        return Response('{"status":"ready"}', media_type="application/json")
 
     app.include_router(auth.router)
     app.include_router(trips.router)
