@@ -20,3 +20,4 @@ CLAUDE.local.md
 
 # generated evaluation reports (a sample is committed)
 evals/reports/latest-*.md
+mock-data/

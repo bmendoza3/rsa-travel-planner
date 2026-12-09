@@ -1,0 +1,26 @@
+:root { font-family: system-ui, sans-serif; color: #1c2430; background: #f5f7fa; }
+body { margin: 0; }
+header.top { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: #12355b; color: #fff; }
+header.top button { margin-left: 8px; }
+main { max-width: 980px; margin: 0 auto; padding: 16px; }
+section.card, .card { background: #fff; border: 1px solid #d8dee6; border-radius: 8px; padding: 14px; margin: 12px 0; }
+h1, h2, h3 { margin: 0 0 8px; }
+button { padding: 6px 12px; border-radius: 6px; border: 1px solid #8a97a6; background: #fff; cursor: pointer; }
+button.primary { background: #12355b; color: #fff; border-color: #12355b; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+input, select, textarea { padding: 6px; border: 1px solid #b8c1cc; border-radius: 6px; font: inherit; }
+label { display: inline-flex; flex-direction: column; font-size: 12px; margin: 0 10px 8px 0; gap: 2px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spread { justify-content: space-between; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #d8dee6; margin: 12px 0; }
+.tabs button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: none; }
+.tabs button.active { border-bottom-color: #12355b; font-weight: 600; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+.badge.ok { background: #d9f2e1; color: #14622d; } .badge.warn { background: #fff0cc; color: #7a5300; }
+.badge.bad { background: #fbdada; color: #8a1c1c; } .badge.info { background: #e1ecfb; color: #17406f; }
+.banner { padding: 10px 12px; border-radius: 6px; margin: 8px 0; } .banner.warn { background: #fff0cc; } .banner.bad { background: #fbdada; }
+.banner.ok { background: #d9f2e1; } .banner.info { background: #e1ecfb; }
+table { width: 100%; border-collapse: collapse; } td, th { padding: 6px; border-bottom: 1px solid #e6eaef; text-align: left; vertical-align: top; }
+.muted { color: #5b6878; font-size: 13px; } .right { text-align: right; }
+.live { font-size: 12px; } .live.on { color: #14622d; } .live.off { color: #8a1c1c; }
+pre.answer { white-space: pre-wrap; font: inherit; margin: 0; }
