@@ -37,7 +37,7 @@ per-story specs in `docs/sdd/specs/` (each has a traceability table to tests).
 | Budget counts only `confirmed` as spent; money is Decimal/USD, half-up rounding documented | `test_us05*` | USD only |
 | A document is a frozen snapshot; file corruption/missing file is detected, not served | `test_us09b`, `test_us10` | No template versioning; single-node volume (S3 is a drop-in) |
 | Permissions identical in REST, SSE and MCP; viewer cannot write; outsider gets 404 | authz matrix tests, MCP tests, SSE tests | Test identities, not a real IdP |
-| Assistant is read-only and grounded | MCP tool enumeration test; evals (grounding, read-only) | `FakeLLM` proves wiring, **not** model quality; model-backed evals are opt-in; in-memory rate limit per process |
+| Assistant is read-only and grounded | MCP tool enumeration test; evals (grounding, read-only) | `FakeLLM` proves wiring, **not** model quality; one model-backed run (6/6 on grounding/read-only) is in `evals/reports/`, evals are opt-in; in-memory rate limit per process |
 | Live events resume without gaps | `test_us09c` | SSE is DB polling, no event pruning |
 | Contract unchanged | `scripts/check.sh` SHA-256 | – |
 
@@ -53,6 +53,6 @@ validation, tool output treated as data (prompt-injection resistance), per-user 
 ## Honest status / known simplifications
 
 - Frontend is functional, not polished; token kept in `sessionStorage` (XSS trade-off documented).
-- Assistant quality with a real model has not been measured until an API key is supplied.
+- Assistant quality with a real model: one run with one model; grounding and read-only hold, wording quality not assessed.
 - Not deployed anywhere; `docs/deployment-aws.md` is a proposal.
 - No event/job table pruning; assistant rate limit not shared across processes.
