@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..deps import Access, get_session, if_match_version, parse_uuid, require_trip_role
 from ..errors import AppError, invalid, not_found
-from ..models import ItineraryItem
+from ..models import ACTIVE_BOOKING_STATUSES, Booking, ItineraryItem
 from ..providers.client import ProviderClient, ProviderError
 from ..serializers import item_out
 from ..services.itinerary import NOTES, ItemView, detect_issues
@@ -160,6 +160,12 @@ def remove_item(
     )
     if item is None:
         raise not_found("Item not found.")
+    if session.scalar(
+        select(Booking.id).where(
+            Booking.item_id == item.id, Booking.status.in_(ACTIVE_BOOKING_STATUSES)
+        )
+    ):
+        raise AppError(409, "ITEM_HAS_BOOKING", "This item has a booking; it cannot be removed.")
     removed_position, title = item.position, item.title
     new_version = bump_version(
         session, access, expected, "itinerary.item_removed", {"itemId": item_id, "title": title}

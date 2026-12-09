@@ -93,6 +93,29 @@ class MockProvider:
         r = httpx.put(f"{base}/_control/offers/{offer_id}", json=body, headers=MOCK_AUTH)
         assert r.status_code == 204, r.text
 
+    def booking_mode(self, **body: object) -> None:
+        base = self.url.removesuffix("/v1")
+        r = httpx.put(f"{base}/_control/bookings", json=body, headers=MOCK_AUTH)
+        assert r.status_code == 204, r.text
+
+    def reads_mode(self, behavior: str) -> None:
+        base = self.url.removesuffix("/v1")
+        r = httpx.put(f"{base}/_control/reads", json={"behavior": behavior}, headers=MOCK_AUTH)
+        assert r.status_code == 204, r.text
+
+    def resolve(self, outcome: str, **extra: object) -> None:
+        base = self.url.removesuffix("/v1")
+        r = httpx.post(
+            f"{base}/_control/bookings/resolve",
+            json={"outcome": outcome, **extra},
+            headers=MOCK_AUTH,
+        )
+        assert r.status_code == 204, r.text
+
+    def booking_by_reference(self, reference: str) -> dict[str, object] | None:
+        r = httpx.get(f"{self.url}/bookings/by-reference/{reference}", headers=MOCK_AUTH)
+        return r.json() if r.status_code == 200 else None
+
     def reset(self) -> None:
         httpx.post(f"{self.url.removesuffix('/v1')}/_control/reset", headers=MOCK_AUTH)
 
@@ -164,6 +187,7 @@ def fake_provider() -> Iterator[Callable[[int, object], FakeProvider]]:
                         "path": self.path,
                         "body": json.loads(raw or b"{}"),
                         "auth": self.headers.get("authorization"),
+                        "idempotency_key": self.headers.get("idempotency-key"),
                     }
                 )
                 payload = json.dumps(body).encode()

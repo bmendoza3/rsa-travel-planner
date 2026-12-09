@@ -8,12 +8,14 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -116,3 +118,58 @@ class TripChange(Base):
     action: Mapped[str] = mapped_column(String(64))
     summary: Mapped[dict[str, object]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+ACTIVE_BOOKING_STATUSES = ("submitting", "pending", "confirmed", "unknown")
+
+
+class Checkout(Base):
+    """One explicit user action that submitted one or more bookings."""
+
+    __tablename__ = "checkouts"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)
+    trip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    item_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Booking(Base):
+    """One booking intent for one itinerary item (see US-07-08 invariants)."""
+
+    __tablename__ = "bookings"
+    __table_args__ = (
+        Index(
+            "uq_bookings_active_item",
+            "item_id",
+            unique=True,
+            postgresql_where=text("status IN ('submitting','pending','confirmed','unknown')"),
+        ),
+        UniqueConstraint("client_reference", name="uq_bookings_client_reference"),
+        CheckConstraint(
+            "status IN ('submitting','pending','confirmed','failed','unknown')",
+            name="ck_bookings_status",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)
+    trip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"))
+    checkout_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("checkouts.id", ondelete="CASCADE"))
+    item_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("itinerary_items.id", ondelete="SET NULL"), nullable=True
+    )
+    item_title: Mapped[str] = mapped_column(Text)
+    offer_id: Mapped[str] = mapped_column(String(128))
+    client_reference: Mapped[str] = mapped_column(String(128))
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    expected_revision: Mapped[str] = mapped_column(String(256))
+    expected_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    status: Mapped[str] = mapped_column(String(16))
+    failure_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    failure_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provider_booking_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    accepted_offer: Mapped[dict[str, object] | None] = mapped_column(JSONB, nullable=True)
+    accepted_price: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

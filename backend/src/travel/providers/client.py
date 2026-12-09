@@ -51,6 +51,26 @@ class Offer(BaseModel):
     restrictions: list[str] = Field(default_factory=list)
 
 
+class ProviderBooking(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    id: str = Field(min_length=1, max_length=128)
+    clientReference: str = Field(min_length=1, max_length=128)  # noqa: N815
+    offer: Offer
+    status: Literal["pending", "confirmed", "failed"]
+    createdAt: str  # noqa: N815
+    updatedAt: str  # noqa: N815
+    failure: dict[str, str] | None = None
+
+
+class ProviderRejected(Exception):
+    """The provider definitively refused the request: nothing was created."""
+
+    def __init__(self, status: int, code: str):
+        super().__init__(f"{status} {code}")
+        self.status = status
+        self.code = code
+
+
 class Warning_(BaseModel):  # noqa: N801
     model_config = ConfigDict(extra="ignore")
     providerId: str = Field(min_length=1)  # noqa: N815
@@ -73,14 +93,18 @@ class ProviderClient:
         self._timeout = timeout_seconds
 
     def _request(
-        self, method: str, path: str, json_body: dict[str, Any] | None = None
+        self,
+        method: str,
+        path: str,
+        json_body: dict[str, Any] | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> httpx.Response:
         try:
             return httpx.request(
                 method,
                 f"{self._base_url}{path}",
                 json=json_body,
-                headers={"Authorization": f"Bearer {self._token}"},
+                headers={"Authorization": f"Bearer {self._token}", **(extra_headers or {})},
                 timeout=self._timeout,
             )
         except httpx.TimeoutException:
@@ -130,3 +154,65 @@ class ProviderClient:
             return Offer.model_validate_json(response.content)
         except ValidationError:
             raise self._bad_response() from None
+
+    def create_booking(
+        self, key: str, reference: str, offer_id: str, revision: str, price: dict[str, str]
+    ) -> ProviderBooking:
+        """Create (or idempotently replay) a booking.
+
+        Raises ProviderRejected when nothing was created (definitive) and ProviderError when the
+        outcome is indefinite (timeout, unreachable, 503, malformed answer): the caller must
+        treat that as unknown, never as failed.
+        """
+        response = self._request(
+            "POST",
+            "/bookings",
+            {
+                "clientReference": reference,
+                "offerId": offer_id,
+                "expectedOfferRevision": revision,
+                "expectedPrice": price,
+            },
+            {"Idempotency-Key": key},
+        )
+        status = response.status_code
+        if status in (200, 201):
+            try:
+                return ProviderBooking.model_validate_json(response.content)
+            except ValidationError:
+                raise self._bad_response() from None
+        if status in (400, 401, 403, 404, 409, 429):
+            raise ProviderRejected(status, self._error_code(response, status))
+        if status == 503:
+            raise ProviderError("PROVIDER_UNAVAILABLE", "The provider is unavailable.")
+        raise self._bad_response()
+
+    def get_booking_by_reference(self, reference: str) -> ProviderBooking | None:
+        """Current provider state for our reference; None when no booking is visible."""
+        response = self._request("GET", f"/bookings/by-reference/{reference}")
+        if response.status_code == 404:
+            return None
+        self._check_status(response.status_code)
+        if response.status_code != 200:
+            raise self._bad_response()
+        try:
+            return ProviderBooking.model_validate_json(response.content)
+        except ValidationError:
+            raise self._bad_response() from None
+
+    @staticmethod
+    def _error_code(response: httpx.Response, status: int) -> str:
+        try:
+            code = response.json().get("code")
+        except ValueError:
+            code = None
+        known = {"OFFER_CHANGED", "OFFER_UNAVAILABLE", "IDEMPOTENCY_CONFLICT", "REFERENCE_CONFLICT"}
+        if status == 409:
+            return code if code in known else "CONFLICT"
+        return {
+            400: "BAD_REQUEST",
+            401: "UNAUTHORIZED",
+            403: "UNAUTHORIZED",
+            404: "NOT_FOUND",
+            429: "RATE_LIMITED",
+        }[status]
