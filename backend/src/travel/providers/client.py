@@ -72,11 +72,14 @@ class ProviderClient:
         self._token = token
         self._timeout = timeout_seconds
 
-    def search(self, request: dict[str, Any]) -> SearchResponse:
+    def _request(
+        self, method: str, path: str, json_body: dict[str, Any] | None = None
+    ) -> httpx.Response:
         try:
-            response = httpx.post(
-                f"{self._base_url}/offers/search",
-                json=request,
+            return httpx.request(
+                method,
+                f"{self._base_url}{path}",
+                json=json_body,
                 headers={"Authorization": f"Bearer {self._token}"},
                 timeout=self._timeout,
             )
@@ -87,23 +90,43 @@ class ProviderClient:
         except httpx.HTTPError:
             raise ProviderError("PROVIDER_UNAVAILABLE", "The provider is unreachable.") from None
 
-        status = response.status_code
+    @staticmethod
+    def _check_status(status: int) -> None:
         if status == 429:
             raise ProviderRateLimited()
         if status in (401, 403):
             log.error("provider rejected service credentials (status %s)", status)
             raise ProviderError("PROVIDER_AUTH", "The provider rejected our credentials.")
         if status == 503:
-            raise ProviderError("PROVIDER_UNAVAILABLE", "No supplier could be searched.")
-        if status != 200:
-            log.error("unexpected provider status %s", status)
-            raise ProviderError(
-                "PROVIDER_BAD_RESPONSE", "The provider returned an unexpected answer."
-            )
+            raise ProviderError("PROVIDER_UNAVAILABLE", "The provider is unavailable.")
+
+    @staticmethod
+    def _bad_response() -> ProviderError:
+        log.error("provider response violated the contract")
+        return ProviderError("PROVIDER_BAD_RESPONSE", "The provider returned an unexpected answer.")
+
+    def search(self, request: dict[str, Any]) -> SearchResponse:
+        response = self._request("POST", "/offers/search", request)
+        self._check_status(response.status_code)
+        if response.status_code != 200:
+            raise self._bad_response()
         try:
             return SearchResponse.model_validate_json(response.content)
         except ValidationError:
-            log.error("provider response violated the contract")
-            raise ProviderError(
-                "PROVIDER_BAD_RESPONSE", "The provider returned an unexpected answer."
-            ) from None
+            raise self._bad_response() from None
+
+    def get_offer(self, offer_id: str) -> Offer | None:
+        """Current quote for an offer, or None if the provider does not know it.
+
+        `offer_id` must already match the allowlist (it is placed in the URL path).
+        """
+        response = self._request("GET", f"/offers/{offer_id}")
+        if response.status_code == 404:
+            return None
+        self._check_status(response.status_code)
+        if response.status_code != 200:
+            raise self._bad_response()
+        try:
+            return Offer.model_validate_json(response.content)
+        except ValidationError:
+            raise self._bad_response() from None

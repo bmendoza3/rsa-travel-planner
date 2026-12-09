@@ -1,20 +1,23 @@
 import json
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request, Response
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from .api import auth, search, trips
+from .api import auth, itinerary, search, trips
 from .config import Settings, get_settings
 from .errors import AppError, install_error_handlers
 
 MAX_BODY_BYTES = 64 * 1024
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, clock: Callable[[], datetime] | None = None
+) -> FastAPI:
     settings = settings or get_settings()
     if len(settings.jwt_secret) < 32:
         raise RuntimeError("JWT_SECRET must be set to a random value of at least 32 characters.")
@@ -27,6 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Travel planning API", lifespan=lifespan)
     app.state.settings = settings
+    app.state.clock = clock or (lambda: datetime.now(UTC))
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker(engine, expire_on_commit=False)
     install_error_handlers(app)
@@ -50,4 +54,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(trips.router)
     app.include_router(search.router)
+    app.include_router(itinerary.router)
     return app

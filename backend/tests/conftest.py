@@ -85,6 +85,14 @@ class MockProvider:
         )
         assert r.status_code == 204, r.text
 
+    def set_offer(
+        self, offer_id: str, price: str | None = None, available: bool | None = None
+    ) -> None:
+        body = {k: v for k, v in (("price", price), ("available", available)) if v is not None}
+        base = self.url.removesuffix("/v1")
+        r = httpx.put(f"{base}/_control/offers/{offer_id}", json=body, headers=MOCK_AUTH)
+        assert r.status_code == 204, r.text
+
     def reset(self) -> None:
         httpx.post(f"{self.url.removesuffix('/v1')}/_control/reset", headers=MOCK_AUTH)
 
@@ -141,17 +149,22 @@ class FakeProvider:
 
 @pytest.fixture
 def fake_provider() -> Iterator[Callable[[int, object], FakeProvider]]:
-    """A tiny HTTP server answering every POST with a fixed status/body; records requests."""
+    """A tiny HTTP server answering every request with a fixed status/body; records requests."""
     servers: list[HTTPServer] = []
 
     def start(status: int, body: object) -> FakeProvider:
         fake = FakeProvider(url="")
 
         class Handler(BaseHTTPRequestHandler):
-            def do_POST(self) -> None:  # noqa: N802
+            def _respond(self) -> None:
                 raw = self.rfile.read(int(self.headers.get("content-length", 0)))
                 fake.requests.append(
-                    {"body": json.loads(raw or b"{}"), "auth": self.headers.get("authorization")}
+                    {
+                        "method": self.command,
+                        "path": self.path,
+                        "body": json.loads(raw or b"{}"),
+                        "auth": self.headers.get("authorization"),
+                    }
                 )
                 payload = json.dumps(body).encode()
                 self.send_response(status)
@@ -159,6 +172,9 @@ def fake_provider() -> Iterator[Callable[[int, object], FakeProvider]]:
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)
+
+            do_POST = _respond  # noqa: N815
+            do_GET = _respond  # noqa: N815
 
             def log_message(self, *args: object) -> None:
                 return
@@ -274,3 +290,11 @@ def ana_for() -> Callable[[TestClient], dict[str, str]]:
 @pytest.fixture
 def trip_for() -> Callable[[TestClient, dict[str, str]], str]:
     return lambda c, headers: str(make_trip(c, headers, destinations=["Lisbon"])["id"])
+
+
+@dataclass
+class FakeClock:
+    now: datetime
+
+    def __call__(self) -> datetime:
+        return self.now

@@ -4,6 +4,9 @@ Documented simplifications: dates/times are UTC (no timezone arithmetic); three 
 four origins, two suppliers per category.
 """
 
+import hashlib
+import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -98,13 +101,14 @@ def _offer(
         "endsAt": ends.isoformat(),
         "travelers": travelers,
         "price": _money(total),
-        "revision": "r1",
+        "revision": "pending",
         "available": available,
         "validUntil": (now + VALIDITY).isoformat(),
         "restrictions": _RESTRICTIONS[provider],
     }
     if origin:
         offer["origin"] = origin
+    offer["revision"] = revision_of(offer)
     return offer
 
 
@@ -112,7 +116,9 @@ def _days(q: Query) -> list[date]:
     return [q.starts_on + timedelta(days=i) for i in range((q.ends_on - q.starts_on).days + 1)]
 
 
-def offers_for(provider: str, q: Query, now: datetime) -> list[dict[str, Any]]:
+def offers_for(
+    provider: str, q: Query, now: datetime, include_started: bool = False
+) -> list[dict[str, Any]]:
     dest_key = q.destination.strip().lower()
     if dest_key not in DESTINATIONS:
         return []
@@ -129,7 +135,8 @@ def offers_for(provider: str, q: Query, now: datetime) -> list[dict[str, Any]]:
         fare = _fare(provider, origin, dest)
         for d in _days(q):
             starts = _at(d, 8)
-            if starts <= now:
+            started = starts <= now
+            if started and not include_started:
                 continue
             out.append(
                 _offer(
@@ -144,14 +151,15 @@ def offers_for(provider: str, q: Query, now: datetime) -> list[dict[str, Any]]:
                     ends=starts + timedelta(hours=hours),
                     travelers=n,
                     total=fare * n,
-                    available=True,
+                    available=not started,
                     now=now,
                 )
             )
     elif q.category == "accommodation":
         nights = (q.ends_on - q.starts_on).days
         starts = _at(q.starts_on, 15)
-        if nights < 1 or starts <= now:
+        started = starts <= now
+        if nights < 1 or (started and not include_started):
             return []
         rooms = ceil(n / 2)
         out.append(
@@ -166,7 +174,7 @@ def offers_for(provider: str, q: Query, now: datetime) -> list[dict[str, Any]]:
                 ends=_at(q.ends_on, 11),
                 travelers=n,
                 total=_NIGHTLY[provider] * nights * rooms,
-                available=not (provider == "staywell" and dest_key == "barcelona"),
+                available=not started and not (provider == "staywell" and dest_key == "barcelona"),
                 now=now,
             )
         )
@@ -174,7 +182,8 @@ def offers_for(provider: str, q: Query, now: datetime) -> list[dict[str, Any]]:
         for i, (name, hour, per_person) in enumerate(_ACTIVITIES[provider]):
             d = q.starts_on + timedelta(days=i)
             starts = _at(d, hour)
-            if d > q.ends_on or starts <= now:
+            started = starts <= now
+            if d > q.ends_on or (started and not include_started):
                 continue
             out.append(
                 _offer(
@@ -188,8 +197,76 @@ def offers_for(provider: str, q: Query, now: datetime) -> list[dict[str, Any]]:
                     ends=starts + timedelta(hours=3),
                     travelers=n,
                     total=Decimal(per_person) * n,
-                    available=True,
+                    available=not started,
                     now=now,
                 )
             )
     return out
+
+
+def revision_of(offer: dict[str, Any]) -> str:
+    """Short hash of the quote terms (price, availability, schedule, party, validity)."""
+    canon = json.dumps(
+        [
+            offer["price"]["amount"],
+            offer["available"],
+            offer["startsAt"],
+            offer["endsAt"],
+            offer["travelers"],
+            offer["validUntil"],
+        ]
+    )
+    return "r-" + hashlib.sha256(canon.encode()).hexdigest()[:10]
+
+
+def apply_override(offer: dict[str, Any], override: dict[str, Any] | None) -> dict[str, Any]:
+    if not override:
+        return offer
+    out = {**offer, "price": dict(offer["price"])}
+    if "price" in override:
+        out["price"]["amount"] = override["price"]
+    if "available" in override:
+        out["available"] = override["available"]
+    out["revision"] = revision_of(out)
+    return out
+
+
+_SAFE_ID = re.compile(r"^[a-z0-9.\-]{1,128}$")
+
+
+def _parse_day(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) else None
+    except ValueError:
+        return None
+
+
+def offer_by_id(offer_id: str, now: datetime) -> dict[str, Any] | None:
+    """Rebuild an offer from its self-describing id (allowlist parsing, no I/O)."""
+    if not _SAFE_ID.match(offer_id):
+        return None
+    parts = offer_id.split(".")
+    if len(parts) != 6 or parts[0] not in SUPPLIERS or SUPPLIERS[parts[0]] != parts[1]:
+        return None
+    provider, category, tail = parts[0], parts[1], parts[2:]
+    if not re.fullmatch(r"t\d{1,2}", tail[-1]) or not 1 <= int(tail[-1][1:]) <= 20:
+        return None
+    n = int(tail[-1][1:])
+    if category == "transport":
+        origin, dest, day = tail[0], tail[1], _parse_day(tail[2])
+        if day is None:
+            return None
+        q = Query(category, dest, origin, day, day, n)
+    elif category == "accommodation":
+        dest, start, end = tail[0], _parse_day(tail[1]), _parse_day(tail[2])
+        if start is None or end is None:
+            return None
+        q = Query(category, dest, None, start, end, n)
+    else:
+        dest, day = tail[0], _parse_day(tail[1])
+        if day is None or not tail[2].isdigit() or int(tail[2]) >= len(_ACTIVITIES[provider]):
+            return None
+        q = Query(category, dest, None, day - timedelta(days=int(tail[2])), day, n)
+    return next(
+        (o for o in offers_for(provider, q, now, include_started=True) if o["id"] == offer_id), None
+    )

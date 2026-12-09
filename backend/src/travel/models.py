@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -11,9 +12,10 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from .ids import new_id
@@ -61,4 +63,56 @@ class TripMember(Base):
     )
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
     role: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ItineraryItem(Base):
+    """A selected provider offer: a server-side snapshot of the quote at selection time."""
+
+    __tablename__ = "itinerary_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "trip_id",
+            "position",
+            name="uq_items_trip_position",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        UniqueConstraint("trip_id", "offer_id", name="uq_items_trip_offer"),
+        CheckConstraint("position >= 1", name="ck_items_position"),
+        CheckConstraint("price >= 0", name="ck_items_price_nonnegative"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)
+    trip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer)
+    offer_id: Mapped[str] = mapped_column(String(128))
+    provider_id: Mapped[str] = mapped_column(String(128))
+    category: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    destination: Mapped[str] = mapped_column(Text)
+    origin: Mapped[str | None] = mapped_column(Text, nullable=True)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    travelers: Mapped[int] = mapped_column(Integer)
+    price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    offer_revision: Mapped[str] = mapped_column(String(128))
+    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    available: Mapped[bool] = mapped_column(Boolean)
+    restrictions: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TripChange(Base):
+    """Append-only audit of trip mutations; one row per trip version."""
+
+    __tablename__ = "trip_changes"
+    __table_args__ = (UniqueConstraint("trip_id", "version", name="uq_changes_trip_version"),)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=new_id)
+    trip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"))
+    version: Mapped[int] = mapped_column(Integer)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    action: Mapped[str] = mapped_column(String(64))
+    summary: Mapped[dict[str, object]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

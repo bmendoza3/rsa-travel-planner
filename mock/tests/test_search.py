@@ -13,7 +13,7 @@ TRANSPORT = {"skyline-air", "rail-iberia"}
 ACTIVITY = {"localtours", "adventura"}
 
 
-# ---- B1 auth ---------------------------------------------------------------
+# ---- B1 auth
 @pytest.mark.parametrize(
     "headers",
     [
@@ -31,7 +31,7 @@ def test_b1_requires_bearer(client, body, headers):
     assert err["code"] == "UNAUTHORIZED" and err["requestId"] and err["message"]
 
 
-# ---- B2 validation ---------------------------------------------------------
+# ---- B2 validation
 BAD = {
     "missing_destination": lambda b: b.pop("destination"),
     "dates_reversed": lambda b: b.update(startsOn="2031-02-12", endsOn="2031-02-10"),
@@ -75,7 +75,7 @@ def test_b2_oversized_body_rejected(client, body):
     assert r.status_code == 400  # contract documents no 413
 
 
-# ---- B3 case-insensitive ---------------------------------------------------
+# ---- B3 case-insensitive
 def test_b3_destination_and_origin_case_insensitive(client):
     a = {
         "category": "transport",
@@ -91,7 +91,7 @@ def test_b3_destination_and_origin_case_insensitive(client):
     assert ra["offers"] == rb["offers"]
 
 
-# ---- B4 party and window fit -------------------------------------------------
+# ---- B4 party and window fit
 @pytest.mark.parametrize("category", ["transport", "accommodation", "activity"])
 def test_b4_offers_fit_party_and_window(client, category):
     req = {
@@ -112,7 +112,7 @@ def test_b4_offers_fit_party_and_window(client, category):
         assert o["category"] == category
 
 
-# ---- B5 total pricing ------------------------------------------------------
+# ---- B5 total pricing
 def test_b5_money_format_and_totals(client):
     base = {
         "category": "transport",
@@ -144,7 +144,7 @@ def test_b5_accommodation_rooms_rule(client, body):
     assert float(four["price"]["amount"]) == pytest.approx(2 * float(two["price"]["amount"]))
 
 
-# ---- B6 supplier selection ---------------------------------------------------
+# ---- B6 supplier selection
 @pytest.mark.parametrize(
     ("category", "expected"),
     [("accommodation", ACCOM), ("transport", TRANSPORT), ("activity", ACTIVITY)],
@@ -168,7 +168,7 @@ def test_b6_single_supplier_when_provider_supplied(client, body):
     assert providers == {"staywell"}
 
 
-# ---- B7 partial results ------------------------------------------------------
+# ---- B7 partial results
 @pytest.mark.parametrize(
     ("mode", "code"),
     [
@@ -187,7 +187,7 @@ def test_b7_partial_when_one_supplier_fails(client, body, mode, code):
     assert data["offers"] and {o["providerId"] for o in data["offers"]} == {"urban-stays"}
 
 
-# ---- B8 total failure --------------------------------------------------------
+# ---- B8 total failure
 def test_b8_all_suppliers_failing_is_503(client, body):
     set_mode(client, "staywell", "unavailable")
     set_mode(client, "urban-stays", "timeout")
@@ -207,7 +207,7 @@ def test_b8_single_supplier_unavailable_is_503(client, body):
     assert search(client, {**body, "providerId": "staywell"}).status_code == 503
 
 
-# ---- B9 empty ---------------------------------------------------------------
+# ---- B9 empty
 @pytest.mark.parametrize(
     "patch",
     [{"destination": "Atlantis"}, {"startsOn": "2031-02-10", "endsOn": "2031-02-10"}],
@@ -230,7 +230,7 @@ def test_b9_transport_same_origin_and_destination_is_empty(client):
     assert search(client, req).json()["offers"] == []
 
 
-# ---- B10 offer completeness --------------------------------------------------
+# ---- B10 offer completeness
 REQUIRED = {
     "id",
     "providerId",
@@ -278,7 +278,7 @@ def test_b10_transport_has_origin_and_restrictions(client):
         assert isinstance(o["revision"], str) and o["revision"]
 
 
-# ---- B11 clock ----------------------------------------------------------------
+# ---- B11 clock
 def test_b11_searched_at_and_validity_follow_clock(client, body):
     data = search(client, body).json()
     assert datetime.fromisoformat(data["searchedAt"]) == NOW
@@ -305,7 +305,7 @@ def test_b11_other_clock_shifts_validity():
         assert search(c, body).json()["offers"] == []  # check-in already past
 
 
-# ---- B12 control interface ------------------------------------------------------
+# ---- B12 control interface
 def test_b12_control_disabled_by_default_is_404():
     with make_client(control=False) as c:
         r = c.put("/_control/suppliers/staywell", json={"mode": "unavailable"}, headers=AUTH)

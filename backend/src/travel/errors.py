@@ -84,3 +84,11 @@ def install_error_handlers(app: FastAPI) -> None:
             "unhandled error", extra={"request_id": getattr(request.state, "request_id", "")}
         )
         return JSONResponse(_body(request, "INTERNAL_ERROR", "Unexpected error."), status_code=500)
+
+
+def precondition_required() -> AppError:
+    return AppError(
+        428,
+        "PRECONDITION_REQUIRED",
+        'Send the trip version you edited from in an If-Match header, e.g. "3".',
+    )

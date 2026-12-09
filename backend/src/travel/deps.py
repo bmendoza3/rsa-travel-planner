@@ -1,3 +1,4 @@
+import re
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -6,7 +7,7 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .errors import AppError, not_found
+from .errors import AppError, not_found, precondition_required
 from .models import Trip, TripMember, User
 from .security import decode_token
 
@@ -78,3 +79,17 @@ def require_trip_role(capability: str) -> Callable[..., Access]:
         return Access(trip=trip, role=role, user=user)
 
     return dependency
+
+
+_IF_MATCH = re.compile(r'^"([1-9][0-9]{0,9})"$')
+
+
+def if_match_version(request: Request) -> int:
+    """Trip version the client edited from (optimistic concurrency, US-06)."""
+    raw = request.headers.get("if-match")
+    if raw is None:
+        raise precondition_required()
+    m = _IF_MATCH.match(raw.strip())
+    if not m:
+        raise AppError(400, "BAD_REQUEST", 'If-Match must be a quoted trip version, e.g. "3".')
+    return int(m.group(1))
