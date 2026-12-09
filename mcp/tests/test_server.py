@@ -219,3 +219,27 @@ async def test_b2_the_guard_refuses_anything_outside_the_allowlist():
         ("GET", f"{base}/events"),
     ]:
         assert not allowed(method, path), (method, path)
+
+
+async def test_b7_validation_errors_tell_the_model_which_field_is_wrong(session_for, backend):
+    """Found with a real model: 'The request was not valid' gave it no way to fix a missing origin."""
+    backend.status = 422
+    backend.body = {
+        "code": "VALIDATION_ERROR",
+        "message": "The request is invalid.",
+        "requestId": "abc",
+        "errors": [{"field": "origin", "message": "is required for transport searches"}],
+        "trace": "/srv/app.py SECRET_INTERNAL",
+    }
+    async with session_for("t") as s:
+        result = await s.call_tool("get_trip", {"trip_id": TRIP})
+    text = text_of(result)
+    assert result.isError
+    assert "origin" in text and "required for transport" in text
+    assert "SECRET_INTERNAL" not in text and "/srv" not in text and "abc" not in text
+
+
+async def test_search_options_description_says_origin_is_required_for_transport(session_for):
+    async with session_for("t") as s:
+        tools = {t.name: t for t in (await s.list_tools()).tools}
+    assert "origin" in (tools["search_options"].description or "").lower()

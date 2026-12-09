@@ -36,6 +36,20 @@ ERROR_TEXT = {
 }
 
 
+def _field_problems(response: httpx.Response) -> str:
+    """Our own validation messages (field + reason only) so the model can correct its request."""
+    try:
+        errors = response.json()["errors"]
+        parts = [
+            f"{str(e['field'])[:40]} {str(e['message'])[:120]}"
+            for e in errors[:5]
+            if isinstance(e, dict) and "field" in e and "message" in e
+        ]
+    except (ValueError, KeyError, TypeError):
+        return ""
+    return " Problems: " + "; ".join(parts) + "." if parts else ""
+
+
 def create_server(settings: Settings | None = None) -> FastMCP:
     cfg = settings or Settings()
     server = FastMCP(
@@ -89,11 +103,12 @@ def create_server(settings: Settings | None = None) -> FastMCP:
         log.warning(
             "backend answered %s for %s %s", response.status_code, method, path.split("/")[-1]
         )
-        raise ToolError(
-            ERROR_TEXT.get(
-                response.status_code, "The trip service failed; the data is unavailable."
-            )
+        message = ERROR_TEXT.get(
+            response.status_code, "The trip service failed; the data is unavailable."
         )
+        if response.status_code == 422:
+            message += _field_problems(response)
+        raise ToolError(message)
 
     @server.tool(annotations=READ_ONLY)
     async def get_trip(trip_id: str, ctx: Context[Any, Any, Any]) -> dict[str, Any]:
@@ -131,7 +146,10 @@ def create_server(settings: Settings | None = None) -> FastMCP:
         destination: str | None = None,
         origin: str | None = None,
     ) -> dict[str, Any]:
-        """Search current offers (quotes, not bookings). Prices cover the whole option."""
+        """Search current offers (quotes, not bookings). Prices cover the whole option.
+
+        `origin` is required when category is transport; ask the user for it if unknown.
+        """
         if not (DATE_RE.match(starts_on) and DATE_RE.match(ends_on)):
             raise ToolError("Dates must use the format YYYY-MM-DD.")
         if not 1 <= travelers <= 20:

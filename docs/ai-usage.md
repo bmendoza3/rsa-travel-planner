@@ -50,6 +50,9 @@ Requirements: Claude Code, `uv` (Python 3.12), Node 22, Docker with compose, `gi
 **Found only by using the UI with the real clock (final check)**
 - Every booking failed with "terms changed — new price $190.00" (same price). Root cause: the mock's quote deadline slid with the clock (`now + 1 h` on each call), so each lookup had a new `revision`. All 300+ tests used a frozen clock and could not see it; the full automated gate was green while the main workflow was broken in the default setup. Fixed test-first in the mock (stable half-hour quote windows). Lesson: a green gate is not a substitute for running the product.
 
+**Real model through the UI (final check)**
+- Asked "what is missing, and is there a transport option that fits my budget?": the model searched transport without the required `origin`, the tool answered only "The request was not valid" (twice), and it ran out of steps. The UI degraded honestly (listed failed tools and limits), but the error was too opaque to self-correct. Fixed: field-level validation messages are passed through the MCP layer, the tool documents `origin`, the prompt tells the model to ask the user (US-11 B16). Deterministic evals could not show this because `FakeLLM` never builds that request.
+
 **Model-backed evals**
 - The first model id the agent suggested (from memory) was retired (HTTP 404); then the free-tier limit returned 429. Added a bounded 429 retry honoring `Retry-After`, logging of the provider error code, and an eval pause option.
 - A pytest traceback printed the API key into the working session. The key was rotated; runs now use `--tb=line`. The key never entered the repository (gitleaks over history is clean).
@@ -58,5 +61,5 @@ Requirements: Claude Code, `uv` (Python 3.12), Node 22, Docker with compose, `gi
 ## Known limits of this process
 - One model-backed run, one model: evidence that guarantees hold, not a quality benchmark.
 - The deterministic assistant eval proves wiring and guarantees, not model reasoning.
-- Frontend tested with component tests, not in a real browser session by automation.
+- **Real-model check in the UI found two more defects** (mock quote deadline, MCP error opacity); see above. Frontend tested with component tests, not in a real browser session by automation.
 - Nothing is deployed; the AWS document is a proposal.

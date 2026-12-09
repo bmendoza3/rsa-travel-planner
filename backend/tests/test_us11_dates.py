@@ -35,6 +35,7 @@ def test_system_prompt_forbids_ui_invention_and_requires_exact_dates() -> None:
     p = SYSTEM_PROMPT.lower()
     assert "copy dates exactly" in p
     assert "do not describe screens" in p
+    assert "ask the user for it instead of guessing" in p
 
 
 def test_dates_inside_timestamps_count_as_known() -> None:
