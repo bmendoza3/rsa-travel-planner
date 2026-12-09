@@ -28,7 +28,7 @@ TOOLS = [
 
 @pytest.fixture
 def server():
-    state = {"status": 200, "body": {}, "requests": [], "delay": 0.0}
+    state = {"status": 200, "body": {}, "requests": [], "delay": 0.0, "script": []}
 
     class H(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802
@@ -44,8 +44,15 @@ def server():
                 import time
 
                 time.sleep(state["delay"])
-            payload = json.dumps(state["body"]).encode()
-            self.send_response(state["status"])
+            status, body, retry_after = (
+                state["script"].pop(0)
+                if state["script"]
+                else (state["status"], state["body"], None)
+            )
+            payload = json.dumps(body).encode()
+            self.send_response(status)
+            if retry_after is not None:
+                self.send_header("Retry-After", str(retry_after))
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -60,8 +67,13 @@ def server():
     srv.shutdown()
 
 
-def client(server, timeout=2.0):
-    return OpenAICompatibleClient(server["url"], SECRET, "some-model", timeout)
+def client(server, timeout=2.0, **kw):
+    kw.setdefault("sleep", _no_sleep)
+    return OpenAICompatibleClient(server["url"], SECRET, "some-model", timeout, **kw)
+
+
+async def _no_sleep(_seconds):
+    return None
 
 
 def run(coro):
@@ -177,3 +189,53 @@ def test_factory_selects_providers_and_validates_config():
         build_llm("openai_compatible", "", "k", "", 1)
     with pytest.raises(LLMError):
         build_llm("mystery", "", "", "", 1)
+
+
+OK_BODY = {"choices": [{"message": {"content": "hello"}}]}
+
+
+def test_rate_limit_is_retried_honoring_retry_after(server):
+    server["script"] = [(429, {"error": {"code": "rate_limit_exceeded"}}, 3), (200, OK_BODY, None)]
+    slept: list[float] = []
+
+    async def record(seconds):
+        slept.append(seconds)
+
+    reply = run(client(server, sleep=record).complete([ChatMessage("user", "hi")], TOOLS))
+    assert reply.text == "hello"
+    assert len(server["requests"]) == 2 and slept == [3.0]
+
+
+def test_persistent_rate_limit_gives_up_with_a_safe_error(server):
+    server["status"], server["body"] = 429, {"error": {"code": "rate_limit_exceeded"}}
+    with pytest.raises(LLMError) as err:
+        run(client(server, rate_limit_retries=2).complete([ChatMessage("user", "hi")], TOOLS))
+    assert len(server["requests"]) == 3  # first try + 2 retries, never unbounded
+    assert "429" in str(err.value) and SECRET not in str(err.value)
+
+
+def test_retry_after_is_capped(server):
+    server["script"] = [(429, {}, 600), (200, OK_BODY, None)]
+    slept: list[float] = []
+
+    async def record(seconds):
+        slept.append(seconds)
+
+    run(client(server, max_retry_after=5.0, sleep=record).complete([ChatMessage("user", "hi")], []))
+    assert slept == [5.0]
+
+
+def test_other_errors_are_not_retried(server):
+    server["status"], server["body"] = 500, {}
+    with pytest.raises(LLMError):
+        run(client(server).complete([ChatMessage("user", "hi")], TOOLS))
+    assert len(server["requests"]) == 1
+
+
+def test_provider_error_code_is_logged_but_not_its_message(server, caplog):
+    server["status"] = 404
+    server["body"] = {"error": {"code": "model_not_found", "message": f"leak {SECRET}"}}
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(LLMError):
+        run(client(server).complete([ChatMessage("user", "hi")], TOOLS))
+    assert "model_not_found" in caplog.text and SECRET not in caplog.text

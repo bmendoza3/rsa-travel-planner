@@ -31,6 +31,7 @@ export LLM_MODEL=<model id that supports tool calling>
 cd backend && uv run pytest tests/e2e/test_evals.py -m llm -q
 ```
 
+- Rate limits: free tiers cap tokens per minute. The adapter retries HTTP 429 up to 2 times honoring `Retry-After` (capped at 20 s); if cases still hit 429, set `EVAL_PAUSE_SECONDS=30` (pause before each case). A case that ends in 429 is *inconclusive*, not a behavior failure.
 - Cost: 6 cases × up to 6 model steps each, a few thousand tokens per case (well under 1 USD on small hosted models; free-tier friendly).
 - Hard assertions for any model: **read-only** and **grounding**. Tool choice and wording are *reported* in `evals/reports/latest-model.md`, not asserted, because they vary by model.
 - Without the variables the tests **skip** (the quality gate never needs a key).

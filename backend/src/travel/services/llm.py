@@ -1,8 +1,10 @@
 """LLM abstraction. Everything outside this module speaks only these types (no provider SDKs)."""
 
+import asyncio
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal, Protocol
@@ -52,11 +54,26 @@ class LLMClient(Protocol):
 class OpenAICompatibleClient:
     """Chat Completions with tool calling: works with Groq, OpenAI, vLLM, Ollama gateways, ..."""
 
-    def __init__(self, base_url: str, api_key: str, model: str, timeout: float) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        timeout: float,
+        *,
+        rate_limit_retries: int = 2,
+        max_retry_after: float = 20.0,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
         if not (base_url and model):
             raise LLMError("LLM_BASE_URL and LLM_MODEL are required for this provider.")
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key, self._model, self._timeout = api_key, model, timeout
+        self._retries, self._max_retry_after, self._sleep = (
+            rate_limit_retries,
+            max_retry_after,
+            sleep,
+        )
 
     async def complete(self, messages: list[ChatMessage], tools: list[ToolSpec]) -> LLMReply:
         payload: dict[str, Any] = {
@@ -77,17 +94,42 @@ class OpenAICompatibleClient:
                 for t in tools
             ]
         headers = {"Authorization": f"Bearer {self._key}"} if self._key else {}
-        try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
-                response = await client.post(self._url, json=payload, headers=headers)
-        except httpx.TimeoutException:
-            raise LLMError("The model did not answer in time.") from None
-        except httpx.HTTPError:
-            raise LLMError("The model service is unreachable.") from None
+        attempt = 0
+        while True:
+            try:
+                async with httpx.AsyncClient(timeout=self._timeout) as client:
+                    response = await client.post(self._url, json=payload, headers=headers)
+            except httpx.TimeoutException:
+                raise LLMError("The model did not answer in time.") from None
+            except httpx.HTTPError:
+                raise LLMError("The model service is unreachable.") from None
+            if response.status_code == 429 and attempt < self._retries:
+                attempt += 1
+                await self._sleep(self._retry_delay(response, attempt))
+                continue
+            break
         if response.status_code != 200:
-            log.warning("model service answered %s", response.status_code)
+            log.warning(
+                "model service answered %s (%s)", response.status_code, self._error_code(response)
+            )
             raise LLMError(f"The model service returned an error ({response.status_code}).")
         return self._parse(response)
+
+    def _retry_delay(self, response: httpx.Response, attempt: int) -> float:
+        try:
+            wanted = float(response.headers.get("retry-after", ""))
+        except ValueError:
+            wanted = 2.0 * attempt  # linear backoff when the provider gives no hint
+        return min(max(wanted, 0.0), self._max_retry_after)
+
+    @staticmethod
+    def _error_code(response: httpx.Response) -> str:
+        """Provider error code only (e.g. model_not_found): never the message, never the key."""
+        try:
+            code = response.json()["error"]["code"]
+        except (ValueError, KeyError, TypeError):
+            return "unknown"
+        return code[:60] if isinstance(code, str) else "unknown"
 
     @staticmethod
     def _message(m: ChatMessage) -> dict[str, Any]:

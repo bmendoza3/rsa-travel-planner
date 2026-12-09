@@ -8,6 +8,7 @@ Reports are written to evals/reports/.
 import json
 import os
 import re
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -184,6 +185,8 @@ def test_assistant_eval_model_backed(stack, api, mock_provider, case):
         pytest.skip(
             "model-backed eval: set LLM_PROVIDER=openai_compatible, LLM_BASE_URL, LLM_API_KEY, LLM_MODEL"
         )
+    # Free tiers limit tokens per minute: EVAL_PAUSE_SECONDS spaces the cases out (default none).
+    time.sleep(float(os.environ.get("EVAL_PAUSE_SECONDS", "0")))
     stack["app"].state.llm = build_llm(
         "openai_compatible",
         os.environ["LLM_BASE_URL"],
