@@ -44,7 +44,7 @@ scripts/check.sh                    # the quality gate; ends with CHECK OK or fa
 ```
 
 The gate runs: contract hash, ruff (lint + format), mypy strict, bandit, pip-audit, pytest for
-`backend` (302 tests, real Postgres + Alembic + real mock process), `mock` (117), `mcp` (29),
+`backend` (307 tests; 6 model-backed ones are opt-in, real Postgres + Alembic + real mock process), `mock` (117), `mcp` (29),
 frontend typecheck + vitest (18), and gitleaks over the whole git history.
 
 Individual suites: `cd backend && uv run pytest`, `cd mock && uv run pytest`, `cd mcp && uv run pytest`,
