@@ -1,11 +1,18 @@
 import base64
 import json
 import os
+import socket
+import subprocess
+import threading
+import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import httpx
 import jwt
 import pytest
 from alembic import command
@@ -55,13 +62,128 @@ def _schema() -> None:
     command.upgrade(cfg, "head")
 
 
+MOCK_DIR = ROOT.parent / "mock"
+MOCK_AUTH = {"Authorization": "Bearer travel-demo-token"}
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+@dataclass
+class MockProvider:
+    url: str
+
+    def set_mode(self, provider: str, mode: str, delay_ms: int = 0) -> None:
+        base = self.url.removesuffix("/v1")
+        r = httpx.put(
+            f"{base}/_control/suppliers/{provider}",
+            json={"mode": mode, "delayMs": delay_ms},
+            headers=MOCK_AUTH,
+        )
+        assert r.status_code == 204, r.text
+
+    def reset(self) -> None:
+        httpx.post(f"{self.url.removesuffix('/v1')}/_control/reset", headers=MOCK_AUTH)
+
+
+@pytest.fixture(scope="session")
+def mock_provider() -> Iterator[MockProvider]:
+    """The real provider mock as a separate process: the backend only sees its HTTP contract."""
+    port = _free_port()
+    env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
+    env.update(MOCK_NOW="2031-01-01T12:00:00+00:00", MOCK_CONTROL_ENABLED="true")
+    proc = subprocess.Popen(
+        [
+            "uv",
+            "run",
+            "--project",
+            str(MOCK_DIR),
+            "uvicorn",
+            "mock_provider.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
+        ],
+        env=env,
+        cwd=MOCK_DIR,
+    )
+    url = f"http://127.0.0.1:{port}/v1"
+    for _ in range(200):
+        try:
+            httpx.post(f"{url}/offers/search", timeout=0.5)
+            break
+        except httpx.HTTPError:
+            time.sleep(0.1)
+    else:
+        proc.terminate()
+        raise RuntimeError("mock provider did not start")
+    yield MockProvider(url)
+    proc.terminate()
+    proc.wait(timeout=10)
+
+
+@pytest.fixture(autouse=True)
+def _reset_mock(mock_provider: MockProvider) -> None:
+    mock_provider.reset()
+
+
+@dataclass
+class FakeProvider:
+    url: str
+    requests: list[dict[str, object]] = field(default_factory=list)
+
+
 @pytest.fixture
-def settings() -> Settings:
+def fake_provider() -> Iterator[Callable[[int, object], FakeProvider]]:
+    """A tiny HTTP server answering every POST with a fixed status/body; records requests."""
+    servers: list[HTTPServer] = []
+
+    def start(status: int, body: object) -> FakeProvider:
+        fake = FakeProvider(url="")
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                raw = self.rfile.read(int(self.headers.get("content-length", 0)))
+                fake.requests.append(
+                    {"body": json.loads(raw or b"{}"), "auth": self.headers.get("authorization")}
+                )
+                payload = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args: object) -> None:
+                return
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        servers.append(server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        fake.url = f"http://127.0.0.1:{server.server_port}/v1"
+        return fake
+
+    yield start
+    for s in servers:
+        s.shutdown()
+
+
+@pytest.fixture
+def settings(mock_provider: MockProvider) -> Settings:
     return Settings(
         database_url=TEST_DB_URL,
         jwt_secret=JWT_SECRET,
         jwt_ttl_seconds=3600,
         seed_password=PASSWORD,
+        provider_base_url=mock_provider.url,
+        provider_token="travel-demo-token",
+        provider_timeout_seconds=2.0,
     )
 
 
@@ -141,3 +263,14 @@ def forged_tokens(user_id: uuid.UUID) -> dict[str, str]:
         "alg_none": f"{b64({'alg': 'none', 'typ': 'JWT'})}.{b64({'sub': str(user_id)})}.",
         "garbage": "not-a-jwt",
     }
+
+
+@pytest.fixture
+def ana_for() -> Callable[[TestClient], dict[str, str]]:
+    """Log in as ana on a client built from a customized app."""
+    return lambda c: login(c, "ana")
+
+
+@pytest.fixture
+def trip_for() -> Callable[[TestClient, dict[str, str]], str]:
+    return lambda c, headers: str(make_trip(c, headers, destinations=["Lisbon"])["id"])

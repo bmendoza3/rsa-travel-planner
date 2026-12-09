@@ -11,8 +11,26 @@ log = logging.getLogger("travel")
 
 
 class AppError(Exception):
-    def __init__(self, status: int, code: str, message: str, details: dict[str, Any] | None = None):
-        self.status, self.code, self.message, self.details = status, code, message, details
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        details: dict[str, Any] | None = None,
+        errors: list[dict[str, str]] | None = None,
+    ):
+        self.status, self.code, self.message = status, code, message
+        self.details, self.errors = details, errors
+
+
+def invalid(field: str, message: str) -> AppError:
+    """Field-level validation error in the same shape as schema validation errors."""
+    return AppError(
+        422,
+        "VALIDATION_ERROR",
+        "The request is invalid.",
+        errors=[{"field": field, "message": message}],
+    )
 
 
 def not_found(message: str = "Not found.") -> AppError:
@@ -32,7 +50,9 @@ def _field(loc: tuple[Any, ...]) -> str:
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError) -> JSONResponse:
-        extra = {"details": exc.details} if exc.details else {}
+        extra: dict[str, Any] = {"details": exc.details} if exc.details else {}
+        if exc.errors:
+            extra["errors"] = exc.errors
         return JSONResponse(_body(request, exc.code, exc.message, **extra), status_code=exc.status)
 
     @app.exception_handler(RequestValidationError)

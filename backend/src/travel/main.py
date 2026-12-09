@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request, Response
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from .api import auth, trips
+from .api import auth, search, trips
 from .config import Settings, get_settings
 from .errors import AppError, install_error_handlers
 
@@ -49,4 +49,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(auth.router)
     app.include_router(trips.router)
+    app.include_router(search.router)
     return app

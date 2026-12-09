@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     seed_password: str = "demo-password"  # noqa: S105  # documented demo fixture, not a secret
     provider_base_url: str = "http://localhost:4010/v1"
     provider_token: str = "travel-demo-token"  # noqa: S105  # public demo value from the contract
+    provider_timeout_seconds: float = 5.0
     storage_dir: str = "./storage"
 
 
