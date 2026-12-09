@@ -29,6 +29,8 @@ Travel planning platform with provider integration, async documents, concurrent 
 | 19 | **Sharing: organizer adds an existing seeded user with a role** (`trip_members`: organizer/editor/viewer) | Invitation links with tokens | No token leakage surface; invitation system is out of scope per PRD. |
 | 20 | **IDs: UUID v7 / ULID** (time-ordered) | UUID v4, serial ints | Unguessable plus index locality. Object-level authorization is still enforced on every access. |
 | 21 | **Money: `NUMERIC(12,2)` + `Decimal`**, USD only | Integer cents | Matches the contract's 2-decimal strings; rounding rule documented. |
+| 22 | **Bookings: one per itinerary item, grouped by a checkout batch**; `Idempotency-Key` and `clientReference` are UUIDs generated and persisted when the intent is created (before any provider call); retries reuse them; a new attempt after failure is a new intent | One booking per trip; deterministic keys | Natural partial outcomes; retry per item; no counter-based collisions. |
+| 23 | **Transport failure policy**: up to 3 attempts with backoff and the same key, then local `unknown`; a worker reconciles via `GET /bookings/by-reference/{ref}` within a bounded window (e.g. 24h) plus a manual refresh action | No auto-retry; manual-only reconciliation | Transient failures heal themselves, uncertainty is never shown as success, and unresolved items recover after restarts. |
 | 8 | **Provider contract frozen** (SHA-256 checked in the gate) | — | The app only talks to the provider over HTTP via the contract. |
 
 ## Consequences
